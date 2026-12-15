@@ -249,7 +249,16 @@ paths:
       tags: [ranking]
       summary: Inscrever-se
       responses:
-        "201": { description: inscrito }
+        "201":
+          description: inscrito
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [torneio, apelido]
+                properties:
+                  torneio: { type: string, format: uuid }
+                  apelido: { type: string }
         "409": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
   /torneios/{id}/rodadas:
