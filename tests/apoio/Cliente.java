@@ -22,6 +22,7 @@ public final class Cliente {
     private final String base;
     private final String apelido;
     private String token;
+    private String escola;
 
     private Cliente(String base, String apelido) {
         this.base = base.replaceAll("/$", "");
@@ -37,6 +38,15 @@ public final class Cliente {
     public static Cliente jogador(String base, String nome) {
         String apelido = nome + "_" + UUID.randomUUID().toString().substring(0, 6);
         Cliente c = new Cliente(base, apelido);
+        c.entrar();
+        return c;
+    }
+
+    /** Um jogador que representa uma escola (o torneio entre escolas, cap. 32). */
+    public static Cliente jogadorDaEscola(String base, String nome, String escola) {
+        String apelido = nome + "_" + UUID.randomUUID().toString().substring(0, 6);
+        Cliente c = new Cliente(base, apelido);
+        c.escola = escola;
         c.entrar();
         return c;
     }
@@ -57,7 +67,8 @@ public final class Cliente {
 
     private void entrar() {
         Resposta cadastro = post("/api/v1/jogadores",
-                "{\"apelido\":\"" + apelido + "\",\"email\":\"" + apelido + "@clube.test\",\"senha\":\"" + SENHA + "\"}");
+                "{\"apelido\":\"" + apelido + "\",\"email\":\"" + apelido + "@clube.test\",\"senha\":\"" + SENHA + "\""
+                        + (escola == null ? "" : ",\"escola\":\"" + escola + "\"") + "}");
         if (cadastro.status() == 404 || cadastro.status() == 405) return;   // ainda não há contas
         Resposta sessao = post("/api/v1/sessoes", "{\"apelido\":\"" + apelido + "\",\"senha\":\"" + SENHA + "\"}");
         if (sessao.status() == 200 || sessao.status() == 201) token = sessao.texto("token");

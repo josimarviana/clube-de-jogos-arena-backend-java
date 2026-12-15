@@ -234,6 +234,15 @@ paths:
       responses:
         "201": { description: criado, content: { application/json: { schema: { $ref: "#/components/schemas/Torneio" } } } }
         "403": { $ref: "#/components/responses/Problema" }
+  /torneios/{id}:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    get:
+      tags: [ranking]
+      summary: Estado do torneio e classificação
+      security: []
+      responses:
+        "200": { description: torneio, content: { application/json: { schema: { $ref: "#/components/schemas/DetalheDoTorneio" } } } }
+        "404": { $ref: "#/components/responses/Problema" }
   /torneios/{id}/inscricoes:
     parameters: [ { $ref: "#/components/parameters/Id" } ]
     post:
@@ -242,6 +251,7 @@ paths:
       responses:
         "201": { description: inscrito }
         "409": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
   /torneios/{id}/rodadas:
     parameters: [ { $ref: "#/components/parameters/Id" } ]
     get:
@@ -256,7 +266,10 @@ paths:
                 type: array
                 items:
                   type: object
-                  properties: { numero: { type: integer }, partidas: { type: array, items: { $ref: "#/components/schemas/ResumoDaPartida" } } }
+                  properties:
+                    numero: { type: integer }
+                    partidas: { type: array, items: { $ref: "#/components/schemas/ResumoDaPartida" } }
+                    folgas: { type: array, items: { type: string }, description: "quem folgou na rodada (suíço: vale 1 ponto; eliminatório: passa de fase)" }
 components:
   securitySchemes:
     token: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -336,7 +349,7 @@ components:
         texto: { type: string, description: "só no chat" }
     Torneio:
       type: object
-      required: [nome, jogo, formato]
+      required: [nome, jogo, formato, inicio]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
@@ -345,6 +358,29 @@ components:
         formato: { enum: [suico, eliminatorio] }
         rodadas: { type: integer, minimum: 1 }
         inicio: { type: string, format: date-time }
+        estado: { enum: [inscricoes, andamento, encerrado, cancelado], readOnly: true }
+        rodadaAtual: { type: integer, readOnly: true }
+    DetalheDoTorneio:
+      allOf:
+        - { $ref: "#/components/schemas/Torneio" }
+        - type: object
+          required: [estado, inscritos, classificacao, escolas]
+          properties:
+            inscritos: { type: integer }
+            campeao: { type: string, description: "só depois de encerrado" }
+            classificacao:
+              type: array
+              items:
+                type: object
+                required: [posicao, apelido, pontos]
+                properties: { posicao: { type: integer }, apelido: { type: string }, escola: { type: string }, pontos: { type: number } }
+            escolas:
+              type: array
+              description: "a soma dos pontos por escola (cap. 32); quem não informou a escola fica de fora"
+              items:
+                type: object
+                required: [posicao, escola, pontos, jogadores]
+                properties: { posicao: { type: integer }, escola: { type: string }, pontos: { type: number }, jogadores: { type: integer } }
     Problema:
       type: object
       required: [type, title, status]

@@ -83,7 +83,7 @@ class Cap06Test {
 
     @Test
     void noBaralhoCadaUmVeSoAPropriaMao() {
-        Resposta r = ana.post("/api/v1/partidas", "{\"jogo\":\"baralho\",\"variante\":\"vinte-e-um\",\"adversarios\":[\""
+        Resposta r = ana.post("/api/v1/partidas", "{\"jogo\":\"baralho\",\"variante\":\"poquer\",\"adversarios\":[\""
                 + beto.apelido() + "\"]}");
         Assumptions.assumeTrue(r.status() == 201, "o juiz de baralho chega no cap. 24");
         String id = r.texto("id");
