@@ -84,6 +84,12 @@
                     <mainClass>aluno.ArenaApplication</mainClass>
                     <includeSystemScope>true</includeSystemScope>
                 </configuration>
+                <!-- sem o spring-boot como pai, o jar só fica executável (java -jar) com o repackage ligado ao package -->
+                <executions>
+                    <execution>
+                        <goals><goal>repackage</goal></goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
