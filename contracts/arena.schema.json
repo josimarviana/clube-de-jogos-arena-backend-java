@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arena.clube-de-jogos/contrato/v1",
+  "title": "Contrato da Arena do Córrego Rico, versão 1",
+  "description": "O contrato comum dos livros 1 a 3 (seção 8.1) em JSON. Todo objeto que viaja traz o campo jogo, que discrimina a união.",
+  "$defs": {
+    "Jogo": { "enum": ["damas", "xadrez", "baralho"] },
+    "Assento": { "type": "integer", "minimum": 0, "maximum": 8, "description": "0 = brancas (damas e xadrez) ou o primeiro a jogar (baralho)" },
+    "CasaDamas": { "type": "integer", "minimum": 1, "maximum": 32 },
+    "CasaXadrez": { "type": "string", "pattern": "^[a-h][1-8]$" },
+    "Naipe": { "enum": ["paus", "copas", "espadas", "ouros"] },
+    "Carta": {
+      "oneOf": [
+        { "type": "object", "required": ["valor", "naipe"], "additionalProperties": false,
+          "properties": { "valor": { "type": "integer", "minimum": 1, "maximum": 13, "description": "1 = ás, 11 = valete, 12 = dama, 13 = rei" },
+                          "naipe": { "$ref": "#/$defs/Naipe" } } },
+        { "type": "object", "required": ["coringa"], "additionalProperties": false,
+          "properties": { "coringa": { "const": true } } }
+      ]
+    },
+    "LanceDamas": {
+      "type": "object", "required": ["jogo", "de", "para"], "additionalProperties": false,
+      "properties": {
+        "jogo": { "const": "damas" },
+        "de": { "$ref": "#/$defs/CasaDamas" },
+        "para": { "$ref": "#/$defs/CasaDamas" },
+        "paradas": { "type": "array", "items": { "$ref": "#/$defs/CasaDamas" }, "description": "casas onde a peça para no meio de uma captura múltipla, em ordem" },
+        "captura": { "type": "boolean", "default": false },
+        "texto": { "type": "string", "pattern": "^\\d{1,2}([-x]\\d{1,2})+$", "description": "notação do livro 1: 22-18 ou 27x18x9 (o servidor preenche)" }
+      }
+    },
+    "LanceXadrez": {
+      "type": "object", "required": ["jogo", "de", "para"], "additionalProperties": false,
+      "properties": {
+        "jogo": { "const": "xadrez" },
+        "de": { "$ref": "#/$defs/CasaXadrez" },
+        "para": { "$ref": "#/$defs/CasaXadrez" },
+        "promocao": { "enum": ["D", "T", "B", "C"] },
+        "texto": { "type": "string", "description": "notação algébrica do livro 2, como Cf3 ou e8=D+ (o servidor preenche)" }
+      }
+    },
+    "JogadaBaralho": {
+      "type": "object", "required": ["jogo", "tipo"], "additionalProperties": false,
+      "properties": {
+        "jogo": { "const": "baralho" },
+        "tipo": { "type": "string", "pattern": "^[a-z-]+$", "description": "comprar, jogar, descartar, parar, pedir, trucar, aceitar, correr, apostar, baixar, mover..." },
+        "cartas": { "type": "array", "items": { "$ref": "#/$defs/Carta" }, "default": [] },
+        "origem": { "type": "string", "description": "monte de origem, como coluna-3" },
+        "destino": { "type": "string", "description": "monte de destino, como fundacao-copas" },
+        "valor": { "type": "integer", "minimum": 0, "description": "aposta ou outro número que o tipo pede" },
+        "texto": { "type": "string", "description": "notação do livro 3, como 'jogar 7♥' (o servidor preenche)" }
+      }
+    },
+    "Lance": {
+      "oneOf": [ { "$ref": "#/$defs/LanceDamas" }, { "$ref": "#/$defs/LanceXadrez" }, { "$ref": "#/$defs/JogadaBaralho" } ]
+    },
+    "EnvioDeLance": {
+      "type": "object", "required": ["numero", "lance"], "additionalProperties": false,
+      "description": "o que o cliente manda em POST /partidas/{id}/lances",
+      "properties": {
+        "numero": { "type": "integer", "minimum": 1, "description": "número que este lance terá na partida; se outro lance já ocupou o número, a resposta é 409" },
+        "lance": { "$ref": "#/$defs/Lance" }
+      }
+    },
+    "EstadoDamas": {
+      "type": "object", "required": ["jogo", "tabuleiro", "vez"], "additionalProperties": false,
+      "properties": {
+        "jogo": { "const": "damas" },
+        "tabuleiro": { "type": "array", "minItems": 8, "maxItems": 8, "items": { "type": "string", "pattern": "^[.bpBP]{8}$" }, "description": "as 8 linhas do livro 1, a linha 0 do lado das pretas" },
+        "vez": { "$ref": "#/$defs/Assento" }
+      }
+    },
+    "EstadoXadrez": {
+      "type": "object", "required": ["jogo", "fen", "vez"], "additionalProperties": false,
+      "properties": {
+        "jogo": { "const": "xadrez" },
+        "fen": { "type": "string", "description": "FEN do livro 2 (aula 19)" },
+        "vez": { "$ref": "#/$defs/Assento" }
+      }
+    },
+    "EstadoBaralho": {
+      "type": "object", "required": ["jogo", "variante", "jogador", "vez", "mao", "cartasDosOutros", "mesa", "placar"], "additionalProperties": false,
+      "description": "a Visao do livro 3: só o que este jogador pode saber",
+      "properties": {
+        "jogo": { "const": "baralho" },
+        "variante": { "enum": ["vinte-e-um", "paciencia", "burro", "cacheta", "escopa", "buraco", "truco", "poquer"] },
+        "jogador": { "$ref": "#/$defs/Assento" },
+        "vez": { "$ref": "#/$defs/Assento" },
+        "mao": { "type": "array", "items": { "$ref": "#/$defs/Carta" } },
+        "cartasDosOutros": { "type": "object", "patternProperties": { "^[0-8]$": { "type": "integer", "minimum": 0 } }, "additionalProperties": false },
+        "mesa": { "type": "object", "additionalProperties": { "type": "array", "items": { "oneOf": [ { "$ref": "#/$defs/Carta" }, { "type": "null" } ] } }, "description": "monte -> cartas visíveis; null é carta virada" },
+        "placar": { "type": "object", "patternProperties": { "^[0-8]$": { "type": "integer" } }, "additionalProperties": false },
+        "extras": { "type": "object", "description": "o que cada jogo precisar: valor do truco, pote do pôquer" }
+      }
+    },
+    "Estado": { "oneOf": [ { "$ref": "#/$defs/EstadoDamas" }, { "$ref": "#/$defs/EstadoXadrez" }, { "$ref": "#/$defs/EstadoBaralho" } ] },
+    "Situacao": {
+      "type": "object", "required": ["terminou", "vencedores"], "additionalProperties": false,
+      "properties": {
+        "terminou": { "type": "boolean" },
+        "vencedores": { "type": "array", "items": { "$ref": "#/$defs/Assento" }, "description": "vazio com terminou = empate; dois na dupla do truco" },
+        "motivo": { "enum": ["regras", "tempo", "abandono", "acordo", "anulada"], "description": "por que terminou; regras = o jogo decidiu" },
+        "placar": { "type": "object", "patternProperties": { "^[0-8]$": { "type": "integer" } }, "additionalProperties": false }
+      }
+    }
+  }
+}

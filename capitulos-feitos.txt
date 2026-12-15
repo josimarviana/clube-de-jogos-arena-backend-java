@@ -1,0 +1,5 @@
+# Escreva aqui, um por linha, o número de cada capítulo que você terminou.
+# A CI só fica vermelha se falhar um capítulo listado aqui.
+# Exemplo:
+# 1
+# 2

@@ -1,0 +1,1 @@
+{"jogo":"baralho","variante":"truco","jogador":2,"vez":0,"mao":[{"valor":4,"naipe":"paus"},{"valor":7,"naipe":"copas"},{"valor":1,"naipe":"espadas"}],"cartasDosOutros":{"0":3,"1":3,"3":3},"mesa":{"vira":[{"valor":6,"naipe":"ouros"}],"rodada":[]},"placar":{"0":4,"1":7},"extras":{"valorDaMao":1}}

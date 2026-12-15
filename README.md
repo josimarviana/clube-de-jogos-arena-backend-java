@@ -1,0 +1,58 @@
+# Clube de Jogos: a Arena (servidor em Java e Spring)
+
+Repositório do livro **Back-end com Java e Spring: a Arena do Córrego Rico**, da série Clube de Jogos do Córrego Rico, de Josimar Viana Silva. O livro e as aulas estão em <https://aulas.appdahora.com.br>.
+
+A Arena é o servidor onde o clube joga damas, xadrez e baralho pela internet. Você não recebe o servidor pronto. Recebe o contrato, os juízes dos jogos (prontos, como caixa-preta) e os testes de cada capítulo, e escreve a Arena capítulo a capítulo.
+
+## O que tem aqui
+
+| Pasta | O que é |
+|---|---|
+| `contracts/` | o contrato: a API em `openapi.yaml`, o JSON dos lances e estados em `arena.schema.json` e exemplos em `exemplos/`. Não mude estes arquivos. |
+| `student-engine/java/aluno/` | o seu servidor. Vem com o esqueleto: `ServidorSimples` (caps. 1 a 3), `ArenaApplication` (cap. 4 em diante) e as interfaces que os testes usam |
+| `student-engine/resources/` | `application.properties` e, a partir do cap. 9, as migrações em `db/migration/` |
+| `lib/motores-referencia.jar` | os juízes de damas e xadrez. O seu código só usa o pacote `arena.juiz` (`Juiz`, `PartidaJulgada`, `Lance`, `Estado`, `Situacao`) |
+| `adapters/` | os adaptadores dos livros 1 a 3 (C++, Java e Python), que ligam o jogo de cada livro à Arena |
+| `tests/capNN/` | os testes JUnit de cada capítulo; `tests/apoio/` tem o cliente HTTP e os atalhos que eles usam |
+
+## Como rodar os testes
+
+Você precisa do JDK 21. O Maven vem junto (`./mvnw`).
+
+```bash
+./mvnw test                               # todos os capítulos
+./mvnw test -Dtest='cap05.*Test'          # só um capítulo
+bash tests/confere-capitulos.sh           # os capítulos listados em capitulos-feitos.txt
+```
+
+Os testes falam com a sua Arena pela rede, como um jogador faria. Nos caps. 1 a 3 eles ligam o `ServidorSimples`; do cap. 4 em diante, o `ArenaApplication`, numa porta livre e com banco H2 em memória. O cap. 4 roda de novo os testes dos caps. 1 a 3, agora contra o Spring.
+
+Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker. Sem Docker eles são pulados.
+
+## O que os testes esperam do seu código
+
+- Quem joga se apresenta no cabeçalho `X-Apelido` até o cap. 17. No cap. 18 o token JWT toma o lugar dele.
+- Cap. 5: um bean `aluno.partidas.Juizes`. Os testes põem um juiz falso no lugar dele.
+- Cap. 10: um bean `aluno.ranking.RankingDoMes`.
+- Cap. 12: uma migração do Flyway com a palavra "baralho" na descrição (por exemplo, `V3__variante_do_baralho.sql`).
+- Cap. 13: um bean `aluno.partidas.Placar`, chamado na mesma transação do lance.
+- Cap. 20: um bean `aluno.websocket.AoVivo`.
+- As propriedades `arena.espera` (cap. 3), `arena.jwt.validade` (cap. 18) e `arena.arbitros` (cap. 19).
+
+## Os adaptadores
+
+Cada adaptador liga o jogo de um livro à Arena. Ele só usa o contrato daquele livro, e o jogo continua funcionando offline sem ele.
+
+- `adapters/cpp/arena.cpp`: damas, livro 1 (usa a `cpp-httplib`, que vem junto).
+- `adapters/java/AdaptadorArena.java`: xadrez, livro 2.
+- `adapters/python/arena.py`: baralho, livro 3 (só a biblioteca padrão do Python). O baralho entra na Arena no cap. 24.
+
+O apêndice de cada livro mostra como compilar e jogar.
+
+## A CI
+
+A cada push, o GitHub compila tudo e roda os testes de todos os capítulos. Ela só fica vermelha se algo não compilar, ou se falhar um capítulo que você marcou em `capitulos-feitos.txt`.
+
+## Licença
+
+O código é MIT (veja `LICENSE`). Textos e imagens são CC BY 4.0, salvo o que estiver em `CREDITOS.md`.

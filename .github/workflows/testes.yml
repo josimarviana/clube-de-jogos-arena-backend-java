@@ -1,0 +1,31 @@
+name: testes
+on: [push, pull_request]
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Tudo compila e os testes de todos os capítulos rodam (as falhas do que ainda não foi escrito são esperadas)
+        run: ./mvnw -B test -Dmaven.test.failure.ignore=true
+      - name: Os capítulos marcados em capitulos-feitos.txt passam
+        run: bash tests/confere-capitulos.sh
+  adaptador-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: O contrato do livro 3 (Carta, Jogada, Naipe) vem do repositório do baralho
+        uses: actions/checkout@v4
+        with:
+          repository: josimarviana/clube-de-jogos-baralho-python
+          path: baralho
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytest
+      - name: O adaptador do livro 3 converte cartas e jogadas como o contrato manda
+        run: cd adapters/python && PYTHONPATH="$GITHUB_WORKSPACE/baralho/contracts" python -m pytest -q

@@ -1,0 +1,364 @@
+openapi: 3.1.0
+info:
+  title: Arena do Córrego Rico
+  version: 0.7.0
+  description: |
+    API da Arena (livro 4). Os corpos de lance, estado e situação são os do contrato em
+    arena.schema.json. Erros seguem o ProblemDetail (RFC 9457), com application/problem+json.
+    Os capítulos 1 a 3 usam só GET /partidas/{id} e POST /partidas/{id}/lances, sem login.
+servers:
+  - url: /api/v1
+tags:
+  - { name: contas, description: "cadastro e entrada (caps. 17 a 19)" }
+  - { name: partidas, description: "partidas e lances (caps. 1 a 16, 20 a 24)" }
+  - { name: fila, description: "emparelhamento (cap. 21)" }
+  - { name: ranking, description: "ranking Elo e torneios (caps. 25 a 27)" }
+security:
+  - token: []
+paths:
+  /jogadores:
+    post:
+      tags: [contas]
+      summary: Cadastrar um jogador
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Cadastro" }
+      responses:
+        "201": { description: cadastrado, content: { application/json: { schema: { $ref: "#/components/schemas/Jogador" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /jogadores/{apelido}:
+    get:
+      tags: [contas]
+      summary: Perfil público de um jogador
+      parameters: [ { name: apelido, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: perfil, content: { application/json: { schema: { $ref: "#/components/schemas/Jogador" } } } }
+        "404": { $ref: "#/components/responses/Problema" }
+  /sessoes:
+    post:
+      tags: [contas]
+      summary: Entrar e receber o token JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [apelido, senha]
+              properties: { apelido: { type: string }, senha: { type: string, format: password } }
+      responses:
+        "200":
+          description: token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expiraEm]
+                properties: { token: { type: string }, expiraEm: { type: string, format: date-time } }
+        "401": { $ref: "#/components/responses/Problema" }
+  /partidas:
+    get:
+      tags: [partidas]
+      summary: Listar partidas
+      parameters:
+        - { name: jogo, in: query, schema: { $ref: "#/components/schemas/Jogo" } }
+        - { name: emAndamento, in: query, schema: { type: boolean } }
+        - { name: jogador, in: query, schema: { type: string } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: página de partidas
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/ResumoDaPartida" } } } }
+    post:
+      tags: [partidas]
+      summary: Criar uma partida (desafio direto ou contra a IA)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jogo]
+              properties:
+                jogo: { $ref: "#/components/schemas/Jogo" }
+                variante: { type: string, description: "só no baralho: truco, poquer..." }
+                regra: { type: string, default: padrao, description: "predefinição de REGRAS do livro" }
+                adversarios: { type: array, items: { type: string }, description: "apelidos; vazio = contra a IA" }
+                ritmo: { $ref: "#/components/schemas/Ritmo" }
+      responses:
+        "201": { description: criada, content: { application/json: { schema: { $ref: "#/components/schemas/Partida" } } } }
+        "422": { $ref: "#/components/responses/Problema" }
+  /partidas/{id}:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    get:
+      tags: [partidas]
+      summary: A partida vista por quem pede (no baralho, só a própria mão)
+      responses:
+        "200": { description: partida, content: { application/json: { schema: { $ref: "#/components/schemas/Partida" } } } }
+        "404": { $ref: "#/components/responses/Problema" }
+  /partidas/{id}/lances:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    get:
+      tags: [partidas]
+      summary: Os lances já jogados, em ordem
+      responses:
+        "200": { description: lances, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LanceJogado" } } } } }
+    post:
+      tags: [partidas]
+      summary: Jogar um lance
+      description: |
+        O motor de referência decide se o lance é legal.
+        400 /erros/pedido-invalido: corpo malformado, ou número maior que o próximo.
+        403: quem manda não joga esta partida.
+        409 /erros/numero-ocupado: outro lance já ocupou o número (dois cliques rápidos, cap. 22);
+        409 /erros/fora-da-vez e /erros/partida-encerrada.
+        422 /erros/lance-ilegal, com lancesLegais no corpo.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "arena.schema.json#/$defs/EnvioDeLance" } } }
+      responses:
+        "201": { description: aceito, content: { application/json: { schema: { $ref: "#/components/schemas/Evento" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+  /partidas/{id}/lances-legais:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    get:
+      tags: [partidas]
+      summary: Os lances legais de quem pede, se for a vez dele
+      responses:
+        "200": { description: lances, content: { application/json: { schema: { type: array, items: { $ref: "arena.schema.json#/$defs/Lance" } } } } }
+  /partidas/{id}/eventos:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    get:
+      tags: [partidas]
+      summary: Eventos depois de um número (espera até 25 s se não houver nenhum)
+      description: |
+        O caminho dos adaptadores de rede dos livros 1 a 3. O cliente web usa o WebSocket
+        /ws/partidas/{id}?depois=N, com as mesmas mensagens. "depois" é o numero do último evento
+        que o cliente já tem (0 no começo; Partida.ultimoEvento ao reconectar). Numa partida
+        encerrada a resposta vem na hora.
+      parameters: [ { name: depois, in: query, required: true, schema: { type: integer, minimum: 0 } } ]
+      responses:
+        "200": { description: eventos, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Evento" } } } } }
+  /partidas/{id}/abandono:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    post:
+      tags: [partidas]
+      summary: Abandonar a partida
+      responses:
+        "200": { description: fim, content: { application/json: { schema: { $ref: "#/components/schemas/Evento" } } } }
+  /partidas/{id}/empate:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    post:
+      tags: [partidas]
+      summary: Propor ou aceitar empate (damas e xadrez)
+      responses:
+        "200": { description: proposta registrada ou empate, content: { application/json: { schema: { $ref: "#/components/schemas/Evento" } } } }
+  /partidas/{id}/anulacao:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    post:
+      tags: [partidas]
+      summary: Anular a partida (só árbitro ou admin, cap. 19)
+      responses:
+        "200": { description: anulada, content: { application/json: { schema: { $ref: "#/components/schemas/Evento" } } } }
+        "403": { $ref: "#/components/responses/Problema" }
+  /fila:
+    post:
+      tags: [fila]
+      summary: Entrar na fila de um jogo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jogo]
+              properties: { jogo: { $ref: "#/components/schemas/Jogo" }, variante: { type: string }, ritmo: { $ref: "#/components/schemas/Ritmo" } }
+      responses:
+        "202":
+          description: na fila; a partida chega como evento partida-criada em /fila/eventos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ultimoEvento]
+                properties: { ultimoEvento: { type: integer, description: "o depois a usar em /fila/eventos; tirado antes de entrar, para não perder o par" } }
+        "422": { $ref: "#/components/responses/Problema" }
+    delete:
+      tags: [fila]
+      summary: Sair da fila
+      responses:
+        "204": { description: saiu }
+  /fila/eventos:
+    get:
+      tags: [fila]
+      summary: Avisos de quem está na fila depois de um número (espera como /partidas/{id}/eventos)
+      parameters: [ { name: depois, in: query, required: true, schema: { type: integer, minimum: 0 } } ]
+      responses:
+        "200": { description: "eventos partida-criada", content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Evento" } } } } }
+  /ranking:
+    get:
+      tags: [ranking]
+      summary: Ranking Elo de um jogo
+      parameters: [ { name: jogo, in: query, required: true, schema: { $ref: "#/components/schemas/Jogo" } } ]
+      responses:
+        "200":
+          description: ranking
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [posicao, apelido, elo, partidas]
+                  properties: { posicao: { type: integer }, apelido: { type: string }, elo: { type: integer }, partidas: { type: integer } }
+  /torneios:
+    get:
+      tags: [ranking]
+      summary: Listar torneios
+      responses:
+        "200": { description: torneios, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Torneio" } } } } }
+    post:
+      tags: [ranking]
+      summary: Criar torneio (admin)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Torneio" } } }
+      responses:
+        "201": { description: criado, content: { application/json: { schema: { $ref: "#/components/schemas/Torneio" } } } }
+        "403": { $ref: "#/components/responses/Problema" }
+  /torneios/{id}/inscricoes:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    post:
+      tags: [ranking]
+      summary: Inscrever-se
+      responses:
+        "201": { description: inscrito }
+        "409": { $ref: "#/components/responses/Problema" }
+  /torneios/{id}/rodadas:
+    parameters: [ { $ref: "#/components/parameters/Id" } ]
+    get:
+      tags: [ranking]
+      summary: Rodadas e emparelhamentos
+      responses:
+        "200":
+          description: rodadas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties: { numero: { type: integer }, partidas: { type: array, items: { $ref: "#/components/schemas/ResumoDaPartida" } } }
+components:
+  securitySchemes:
+    token: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Problema:
+      description: erro explicado (ProblemDetail)
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } }
+  schemas:
+    Jogo: { enum: [damas, xadrez, baralho] }
+    Papel: { enum: [jogador, arbitro, admin] }
+    Cadastro:
+      type: object
+      required: [apelido, email, senha]
+      properties:
+        apelido: { type: string, pattern: "^[a-z0-9_]{3,20}$" }
+        email: { type: string, format: email }
+        senha: { type: string, minLength: 10, format: password }
+        escola: { type: string }
+    Jogador:
+      type: object
+      required: [apelido, papel, elo]
+      properties:
+        apelido: { type: string }
+        escola: { type: string }
+        papel: { $ref: "#/components/schemas/Papel" }
+        elo: { type: object, additionalProperties: { type: integer }, description: "jogo -> Elo" }
+    Ritmo:
+      type: object
+      description: tempo de cada jogador (cap. 23); sem ritmo = sem relógio
+      properties: { minutos: { type: integer, minimum: 1 }, incrementoSegundos: { type: integer, minimum: 0 } }
+    Assento:
+      type: object
+      required: [numero, apelido]
+      properties: { numero: { type: integer }, apelido: { type: string }, ia: { type: boolean } }
+    ResumoDaPartida:
+      type: object
+      required: [id, jogo, assentos, situacao]
+      properties:
+        id: { type: string, format: uuid }
+        jogo: { $ref: "#/components/schemas/Jogo" }
+        variante: { type: string }
+        assentos: { type: array, items: { $ref: "#/components/schemas/Assento" } }
+        situacao: { $ref: "arena.schema.json#/$defs/Situacao" }
+    Partida:
+      allOf:
+        - { $ref: "#/components/schemas/ResumoDaPartida" }
+        - type: object
+          required: [numero, estado]
+          properties:
+            regra: { type: string }
+            numero: { type: integer, description: "quantos lances já foram jogados" }
+            estado: { $ref: "arena.schema.json#/$defs/Estado" }
+            meuAssento: { type: integer, description: "ausente para quem só assiste" }
+            relogio: { type: object, additionalProperties: { type: integer }, description: "assento -> milissegundos restantes" }
+            ultimoEvento: { type: integer, description: "numero do último evento; é o depois para seguir a partida" }
+    LanceJogado:
+      type: object
+      required: [numero, assento, lance, em]
+      properties:
+        numero: { type: integer }
+        assento: { type: integer }
+        lance: { $ref: "arena.schema.json#/$defs/Lance" }
+        em: { type: string, format: date-time }
+    Evento:
+      type: object
+      required: [tipo, partida, numero]
+      properties:
+        tipo: { enum: [lance, fim, relogio, empate-proposto, partida-criada, chat] }
+        partida: { type: string, format: uuid }
+        numero: { type: integer, description: "posição do evento na partida (1, 2, 3...), o N de depois; o número do lance fica em lance.numero" }
+        lance: { $ref: "#/components/schemas/LanceJogado" }
+        assento: { type: integer, description: "quem propôs, no empate-proposto" }
+        situacao: { $ref: "arena.schema.json#/$defs/Situacao" }
+        relogio: { type: object, additionalProperties: { type: integer } }
+        texto: { type: string, description: "só no chat" }
+    Torneio:
+      type: object
+      required: [nome, jogo, formato]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        jogo: { $ref: "#/components/schemas/Jogo" }
+        variante: { type: string }
+        formato: { enum: [suico, eliminatorio] }
+        rodadas: { type: integer, minimum: 1 }
+        inicio: { type: string, format: date-time }
+    Problema:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: |
+            400 /erros/pedido-invalido.
+            409 /erros/numero-ocupado, /erros/fora-da-vez, /erros/partida-encerrada, /erros/apelido-em-uso.
+            422 /erros/lance-ilegal, /erros/jogo-indisponivel, /erros/variante-desconhecida, /erros/regra-desconhecida,
+            /erros/jogadores-demais, /erros/jogador-desconhecido, /erros/sem-empate.
+          examples: ["/erros/lance-ilegal", "/erros/fora-da-vez", "/erros/numero-ocupado"]
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        lancesLegais: { type: array, items: { $ref: "arena.schema.json#/$defs/Lance" }, description: "em /erros/lance-ilegal" }
