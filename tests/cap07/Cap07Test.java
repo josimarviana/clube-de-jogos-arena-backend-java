@@ -45,9 +45,10 @@ class Cap07Test {
         assertEquals(400, enviar(id, "{\"numero\":1,\"lance\":{\"jogo\":\"damas\",\"de\":23,\"para\":16,\"paradas\":[40]}}").status());
     }
 
+    /** A forma é conferida antes de olhar de que jogo é a partida: o lance de xadrez torto volta 400 até numa partida de damas. */
     @Test
     void promocaoInvalidaERecusada() {
-        String id = Partidas.xadrez(ana, beto);
+        String id = Partidas.damas(ana, beto);
         assertEquals(400, enviar(id, "{\"numero\":1,\"lance\":{\"jogo\":\"xadrez\",\"de\":\"e2\",\"para\":\"e4\",\"promocao\":\"R\"}}").status());
         assertEquals(400, enviar(id, "{\"numero\":1,\"lance\":{\"jogo\":\"xadrez\",\"de\":\"e9\",\"para\":\"e4\"}}").status());
     }
@@ -69,6 +70,23 @@ class Cap07Test {
     void jogoDesconhecidoERecusado() {
         String id = Partidas.damas(ana, beto);
         assertEquals(400, enviar(id, "{\"numero\":1,\"lance\":{\"jogo\":\"domino\",\"de\":1,\"para\":2}}").status());
+    }
+
+    /**
+     * O lance de outro jogo também é erro de quem mandou (400): nenhuma jogada de xadrez cabe numa partida de damas.
+     * Já o lance de damas bem formado que o juiz não aceita é 422: o cliente está certo, a jogada é que não vale.
+     */
+    @Test
+    void lanceDeOutroJogoE400EOIlegalE422() {
+        String id = Partidas.damas(ana, beto);
+        assertEquals(400, enviar(id, "{\"numero\":1,\"lance\":{\"jogo\":\"xadrez\",\"de\":\"e2\",\"para\":\"e4\"}}").status());
+        assertEquals(422, Partidas.damas(ana, id, 1, "21-18").status());
+    }
+
+    @Test
+    void semCasaDeSaidaERecusado() {
+        String id = Partidas.damas(ana, beto);
+        assertEquals(400, enviar(id, "{\"numero\":1,\"lance\":{\"jogo\":\"damas\",\"para\":19}}").status());
     }
 
     @Test
