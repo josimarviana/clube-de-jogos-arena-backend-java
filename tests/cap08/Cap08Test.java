@@ -82,6 +82,14 @@ class Cap08Test {
         String id = Partidas.damas(ana, beto);
         Resposta r = ana.post("/api/v1/partidas/" + id + "/lances", "{\"numero\":\"um\",\"lance\":{}}");
         confereProblema(r, 400);
-        assertTrue(!r.corpo().contains("Exception") && !r.corpo().contains("at aluno."), r::toString);
+        assertTrue(!r.corpo().contains("Exception") && !r.corpo().contains("at aluno.") && !r.corpo().contains("java."), r::toString);
+    }
+
+    @Test
+    void osErrosDoSpringTambemTemOMesmoFormato() {
+        String id = Partidas.damas(ana, beto);
+        confereProblema(ana.get("/api/v1/partidas/" + id + "/eventos"), 400);
+        confereProblema(ana.delete("/api/v1/partidas/" + id + "/lances"), 405);
+        confereProblema(ana.get("/api/v1/partida-que-nao-existe"), 404);
     }
 }
