@@ -1,6 +1,6 @@
 # Clube de Jogos: a Arena (servidor em Java e Spring)
 
-Repositório do livro **Back-end com Java e Spring: a Arena do Córrego Rico**, da série Clube de Jogos do Córrego Rico, de Josimar Viana Silva. O livro e as aulas estão em <https://aulas.appdahora.com.br>.
+Repositório do livro **Back-end com Java e Spring: a Arena do Córrego Rico**, da série Clube de Jogos do Córrego Rico, de Josimar Viana Silva. O livro e as aulas estão em <https://cursos.corregorico.com.br>.
 
 A Arena é o servidor onde o clube joga damas, xadrez e baralho pela internet. Você não recebe o servidor pronto. Recebe o contrato, os juízes dos jogos (prontos, como caixa-preta) e os testes de cada capítulo, e escreve a Arena capítulo a capítulo.
 
