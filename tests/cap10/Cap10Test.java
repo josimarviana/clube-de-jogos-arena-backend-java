@@ -8,12 +8,14 @@ import aluno.ranking.Vencedor;
 import apoio.Cliente;
 import apoio.Partidas;
 import apoio.Servidores;
+import java.nio.file.Path;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Cap. 10: o ranking do mês, em SQL. Quem abandona perde (POST /partidas/{id}/abandono).
@@ -79,5 +81,34 @@ class Cap10Test {
     void umMesSemPartidasDaListaVazia() {
         assertEquals(List.of(), ranking().vencedores("damas", YearMonth.now(BRASILIA).minusMonths(3)));
         assertEquals(List.of(), ranking().vencedores("baralho", YearMonth.now(BRASILIA)));
+    }
+
+    @Test
+    void oRankingSobreviveAoReinicio(@TempDir Path pasta) {
+        String banco = "spring.datasource.url=jdbc:h2:file:" + pasta.resolve("arena") + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE";
+        Cliente dani;
+        try (var a = Servidores.spring(banco)) {
+            dani = Cliente.jogador(a.url(), "dani");
+            Cliente eva = Cliente.jogador(a.url(), "eva");
+            var r = eva.post("/api/v1/partidas/" + Partidas.damas(dani, eva) + "/abandono", null);
+            assertEquals(200, r.status(), r::toString);
+        }
+        try (var a = Servidores.spring(banco)) {
+            assertEquals(List.of(new Vencedor(dani.apelido(), 1)),
+                    a.bean(RankingDoMes.class).vencedores("damas", YearMonth.now(BRASILIA)),
+                    "a vitória está no banco, não na memória da Arena que desligou");
+        }
+    }
+
+    @Test
+    void aPartidaAbandonadaNaoAceitaMaisLances() {
+        try (var a = Servidores.spring()) {                  // Arena própria: o ranking dos outros testes não muda
+            Cliente dani = Cliente.jogador(a.url(), "dani");
+            Cliente eva = Cliente.jogador(a.url(), "eva");
+            String id = Partidas.damas(dani, eva);
+            abandona(eva, id);
+            Partidas.confereProblema(Partidas.damas(dani, id, 1, "23-19"), 409);
+            Partidas.confereProblema(eva.post("/api/v1/partidas/" + id + "/abandono", null), 409);
+        }
     }
 }
