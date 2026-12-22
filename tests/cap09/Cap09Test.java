@@ -78,4 +78,23 @@ class Cap09Test {
             assertEquals(0, r.json().get("numero").asInt());
         }
     }
+
+    @Test
+    void oLanceRecusadoNaoFicaNoBanco() {
+        String id;
+        Cliente ana;
+        try (var arena = Servidores.spring(banco())) {
+            ana = Cliente.jogador(arena.url(), "ana");
+            Cliente beto = Cliente.jogador(arena.url(), "beto");
+            id = Partidas.damas(ana, beto);
+            jogar(ana, id, 1, "23-19");
+            Partidas.confereProblema(Partidas.damas(beto, id, 2, "9-18"), 422);
+        }
+        try (var arena = Servidores.spring(banco())) {
+            Resposta r = Cliente.deNovo(arena.url(), ana).get("/api/v1/partidas/" + id);
+            assertEquals(200, r.status(), r::toString);
+            assertEquals(1, r.json().get("numero").asInt(), "só o lance aceito volta depois do reinício");
+            assertEquals(1, r.json().get("estado").get("vez").asInt());
+        }
+    }
 }
