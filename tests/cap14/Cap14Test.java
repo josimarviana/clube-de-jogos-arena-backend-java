@@ -45,15 +45,42 @@ class Cap14Test {
     @Test
     void jogarDuasVezesSeguidasERecusado() {
         jogar(ana, id, 1, "1-5");
+        int consultas = ComJuizFalso.JUIZ.jogados.size();
         Resposta r = Partidas.damas(ana, id, 2, "32-28");
         assertEquals(409, r.status(), r::toString);
         assertEquals("/erros/fora-da-vez", r.texto("type"));
+        assertEquals(consultas, ComJuizFalso.JUIZ.jogados.size(), "o juiz jogou um lance fora da vez");
+        jogar(beto, id, 2, "32-28");
     }
 
     @Test
     void quemNaoTemAVezNaoJoga() {
         Resposta r = Partidas.damas(beto, id, 1, "32-28");
         assertEquals(409, r.status(), r::toString);
+    }
+
+    @Test
+    void quemSoAssisteNaoJoga() {
+        Cliente carla = Cliente.jogador(arena.url(), "carla");
+        Resposta r = Partidas.damas(carla, id, 1, "1-5");
+        assertEquals(403, r.status(), r::toString);
+        assertEquals(0, ana.get("/api/v1/partidas/" + id + "/lances").json().size());
+    }
+
+    @Test
+    void cadaPartidaTemASuaVez() {
+        String outra = Partidas.damas(beto, ana);
+        jogar(ana, id, 1, "1-5");
+        jogar(beto, outra, 1, "1-5");
+        assertEquals(409, Partidas.damas(beto, outra, 2, "32-28").status(), "nesta, a vez é da ana");
+        jogar(beto, id, 2, "32-28");
+    }
+
+    @Test
+    void aPartidaContraSiMesmoNaoAbre() {
+        Resposta r = ana.post("/api/v1/partidas", "{\"jogo\":\"damas\",\"adversarios\":[\"" + ana.apelido() + "\"]}");
+        assertEquals(400, r.status(), r::toString);
+        assertEquals("/erros/pedido-invalido", r.texto("type"));
     }
 
     @Test

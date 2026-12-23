@@ -12,5 +12,7 @@ for n in $caps; do
   ls "$RAIZ/tests/cap$NN"/*Test.java >/dev/null 2>&1 || { echo "cap. $NN: os testes chegam com o capítulo"; continue; }
   filtro="${filtro:+$filtro,}cap$NN.*Test"
 done
+# Cap. 14 em diante: os testes de unidade que você escreveu em tests/aluno/ rodam junto, sempre.
+[ -z "$(find "$RAIZ/tests/aluno" -name '*Test.java' 2>/dev/null)" ] || filtro="${filtro:+$filtro,}aluno/**/*Test"
 [ -n "$filtro" ] || exit 0
 cd "$RAIZ" && ./mvnw -B -q test -Dtest="$filtro" -Dsurefire.failIfNoSpecifiedTests=false
