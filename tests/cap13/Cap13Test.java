@@ -121,9 +121,9 @@ class Cap13Test {
         ana = Cliente.jogador(arena.url(), "ana");
         beto = Cliente.jogador(arena.url(), "beto");
         String id = Partidas.xadrez(ana, beto);
-        String[][] pastor = {{"f2", "f3"}, {"e7", "e5"}, {"g2", "g4"}};
+        String[][] louco = {{"f2", "f3"}, {"e7", "e5"}, {"g2", "g4"}};
         Cliente[] quem = {ana, beto, ana};
-        for (int i = 0; i < 3; i++) assertEquals(201, xadrez(quem[i], id, i + 1, pastor[i][0], pastor[i][1]).status());
+        for (int i = 0; i < 3; i++) assertEquals(201, xadrez(quem[i], id, i + 1, louco[i][0], louco[i][1]).status());
         ComPlacarDeTeste.PLACAR.falhar = true;
         assertTrue(xadrez(beto, id, 4, "d8", "h4").status() >= 500, "o mate não pode valer sem o placar");
         ComPlacarDeTeste.PLACAR.falhar = false;
