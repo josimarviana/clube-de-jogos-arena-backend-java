@@ -1,11 +1,22 @@
 openapi: 3.1.0
 info:
   title: Arena do Córrego Rico
-  version: 0.7.0
+  version: 0.8.0
   description: |
     API da Arena (livro 4). Os corpos de lance, estado e situação são os do contrato em
     arena.schema.json. Erros seguem o ProblemDetail (RFC 9457), com application/problem+json.
+    O pedido que exige entrada e chega sem token, ou com o token vencido, volta 401 sem corpo, só com o
+    cabeçalho WWW-Authenticate: quem lê a resposta decide pelo status.
+    Quem manda neste contrato, a versão e como mudá-lo: README.md desta pasta.
     Os capítulos 1 a 3 usam só GET /partidas/{id} e POST /partidas/{id}/lances, sem login.
+x-websocket:
+  url: /ws/partidas/{id}?depois=N
+  description: |
+    O caminho ao vivo do cliente web (livro 4, cap. 20; livro 5, aula 13). Fica fora de /api/v1.
+    Ao abrir, a Arena manda os eventos com numero maior que N e, depois, cada evento novo.
+    Sem "depois", manda a história toda. Só a Arena fala: os lances continuam indo por POST /partidas/{id}/lances.
+    Não pede token: quem só assiste também ouve. Id malformado ou partida inexistente: a Arena fecha a conexão.
+  mensagem: { $ref: "#/components/schemas/Evento" }
 servers:
   - url: /api/v1
 tags:
@@ -397,8 +408,10 @@ components:
         type:
           type: string
           description: |
-            400 /erros/pedido-invalido.
-            409 /erros/numero-ocupado, /erros/fora-da-vez, /erros/partida-encerrada, /erros/apelido-em-uso.
+            400 /erros/pedido-invalido. 401 /erros/entrada-recusada (só em POST /sessoes). 403 /erros/proibido.
+            404 /erros/nao-encontrado. 405 /erros/metodo. 500 /erros/interno.
+            409 /erros/numero-ocupado, /erros/fora-da-vez, /erros/partida-encerrada, /erros/apelido-em-uso,
+            /erros/ja-inscrito, /erros/inscricoes-encerradas.
             422 /erros/lance-ilegal, /erros/jogo-indisponivel, /erros/variante-desconhecida, /erros/regra-desconhecida,
             /erros/jogadores-demais, /erros/jogador-desconhecido, /erros/sem-empate.
           examples: ["/erros/lance-ilegal", "/erros/fora-da-vez", "/erros/numero-ocupado"]

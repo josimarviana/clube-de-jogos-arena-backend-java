@@ -14,6 +14,16 @@ jobs:
         run: ./mvnw -B test -Dmaven.test.failure.ignore=true
       - name: Os capítulos marcados em capitulos-feitos.txt passam
         run: bash tests/confere-capitulos.sh
+  contrato:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml jsonschema
+      - name: O contrato abre, as referências existem e os exemplos obedecem ao schema
+        run: python tests/contrato/confere.py
   adaptador-python:
     runs-on: ubuntu-latest
     steps:

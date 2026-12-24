@@ -8,7 +8,7 @@ A Arena é o servidor onde o clube joga damas, xadrez e baralho pela internet. V
 
 | Pasta | O que é |
 |---|---|
-| `contracts/` | o contrato: a API em `openapi.yaml`, o JSON dos lances e estados em `arena.schema.json` e exemplos em `exemplos/`. Não mude estes arquivos. |
+| `contracts/` | o contrato: a API em `openapi.yaml`, o JSON dos lances e estados em `arena.schema.json` e exemplos em `exemplos/`. Esta pasta é a origem do contrato da série; o `README.md` dela diz a versão e como mudar. Não mude estes arquivos. |
 | `student-engine/java/aluno/` | o seu servidor. Vem com o esqueleto: `ServidorSimples` (caps. 1 a 3), `ArenaApplication` (cap. 4 em diante) e as interfaces que os testes usam |
 | `student-engine/resources/` | `application.properties` e, a partir do cap. 9, as migrações em `db/migration/` |
 | `lib/motores-referencia.jar` | os juízes de damas e xadrez. O seu código só usa o pacote `arena.juiz` (`Juiz`, `PartidaJulgada`, `Lance`, `Estado`, `Situacao`) |
