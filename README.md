@@ -41,6 +41,7 @@ Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker 
 - Cap. 10: um bean `aluno.ranking.RankingDoMes`.
 - Cap. 12: uma migração do Flyway com a palavra "baralho" na descrição (por exemplo, `V3__pontos_do_baralho.sql`).
 - Cap. 13: um bean `aluno.partidas.Placar`, chamado na mesma transação do lance.
+- Cap. 16: o fim da partida é um evento do tipo `fim`, com a `situacao` dentro, que os dois jogadores leem em `/eventos`, também depois de um reinício. O motivo é um dos que estão em `contracts/arena.schema.json`.
 - Cap. 20: um bean `aluno.websocket.AoVivo`.
 - As propriedades `arena.espera` (cap. 3), `arena.jwt.validade` (cap. 18) e `arena.arbitros` (cap. 19).
 
