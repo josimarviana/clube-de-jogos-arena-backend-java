@@ -2,10 +2,12 @@ package cap18;
 
 import static apoio.Partidas.jogar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import apoio.ArenaCompartilhada;
 import apoio.Cliente;
 import apoio.Partidas;
+import apoio.Resposta;
 import apoio.Servidores;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,21 @@ class Cap18Test {
     @AfterAll
     static void desligar() {
         ARENA.desligarDeVez();
+    }
+
+    @Test
+    void soASenhaCertaDaToken() {
+        Cliente ana = Cliente.jogador(ARENA.ligado().url(), "ana");
+        Resposta certa = entrar(ana.apelido(), Cliente.SENHA);
+        assertEquals(200, certa.status(), certa::toString);
+        assertNotNull(certa.texto("token"));
+        assertEquals(401, entrar(ana.apelido(), "senha-ruim-123").status());
+        assertEquals(401, entrar("ninguem_aqui", Cliente.SENHA).status());
+    }
+
+    static Resposta entrar(String apelido, String senha) {
+        return Cliente.anonimo(ARENA.ligado().url()).post("/api/v1/sessoes",
+                "{\"apelido\":\"" + apelido + "\",\"senha\":\"" + senha + "\"}");
     }
 
     @Test
