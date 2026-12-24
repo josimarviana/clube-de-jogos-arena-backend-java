@@ -5,20 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import apoio.Banco;
 import apoio.Cliente;
 import apoio.Partidas;
 import apoio.Servidores;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -79,15 +77,15 @@ class Cap12Test {
 
         Flyway.configure().dataSource(urlB, "sa", "").target(migracoes[doBaralho - 1].getVersion()).load().migrate();
         try (Connection a = DriverManager.getConnection(urlA, "sa", ""); Connection b = DriverManager.getConnection(urlB, "sa", "")) {
-            colunasAntes = colunas(b, "partida");
-            tabelasAntes = tabelas(b);
-            copiar(a, b);
+            colunasAntes = Banco.colunas(b, "partida");
+            tabelasAntes = Banco.tabelas(b);
+            Banco.copiar(a, b);
         }
         Flyway.configure().dataSource(urlB, "sa", "").load().migrate();
         try (Connection a = DriverManager.getConnection(urlA, "sa", ""); Connection b = DriverManager.getConnection(urlB, "sa", "")) {
             for (String tabela : tabelasAntes)
-                if (contar(a, tabela) != contar(b, tabela))
-                    perdidas.add(tabela + " (" + contar(a, tabela) + " antes, " + contar(b, tabela) + " depois)");
+                if (Banco.contar(a, tabela) != Banco.contar(b, tabela))
+                    perdidas.add(tabela + " (" + Banco.contar(a, tabela) + " antes, " + Banco.contar(b, tabela) + " depois)");
         }
         depois = Servidores.spring("spring.datasource.url=" + urlB);
     }
@@ -110,8 +108,8 @@ class Cap12Test {
         assertTrue(doBaralho > 0, "falta a migração do baralho");
         assertEquals(List.of(), perdidas, "tabelas que perderam linhas na migração");
         try (Connection b = DriverManager.getConnection(urlB, "sa", "")) {
-            assertTrue(contar(b, "partida") >= 1002, "as mil partidas não estão no banco migrado");
-            assertTrue(contar(b, "lance") >= 2, "os lances não estão no banco migrado");
+            assertTrue(Banco.contar(b, "partida") >= 1002, "as mil partidas não estão no banco migrado");
+            assertTrue(Banco.contar(b, "lance") >= 2, "os lances não estão no banco migrado");
         }
     }
 
@@ -135,7 +133,7 @@ class Cap12Test {
     void aColunaNovaNaoFicaNulaNasPartidasAntigas() throws SQLException {
         assertTrue(doBaralho > 0, "falta a migração do baralho");
         try (Connection b = DriverManager.getConnection(urlB, "sa", "")) {
-            Set<String> novas = colunas(b, "partida");
+            Set<String> novas = Banco.colunas(b, "partida");
             novas.removeAll(colunasAntes);
             assertFalse(novas.isEmpty(), "a migração do baralho não trouxe coluna nova na partida");
             for (String coluna : novas) {
@@ -159,10 +157,10 @@ class Cap12Test {
     void aArenaReligadaNaoAplicaNadaDeNovo() throws SQLException {
         assertTrue(doBaralho > 0, "falta a migração do baralho");
         try (Connection b = DriverManager.getConnection(urlB, "sa", "")) {
-            long linhas = contar(b, "flyway_schema_history");
+            long linhas = Banco.contar(b, "flyway_schema_history");
             depois.close();
             depois = Servidores.spring("spring.datasource.url=" + urlB);
-            assertEquals(linhas, contar(b, "flyway_schema_history"), "a Arena religada aplicou migração de novo");
+            assertEquals(linhas, Banco.contar(b, "flyway_schema_history"), "a Arena religada aplicou migração de novo");
             try (Statement s = b.createStatement();
                  ResultSet r = s.executeQuery("select count(*) from flyway_schema_history where not success")) {
                 r.next();
@@ -183,68 +181,5 @@ class Cap12Test {
         }
         assertThrows(Exception.class, () -> Servidores.spring("spring.datasource.url=" + urlC).close(),
                 "a Arena subiu com uma migração aplicada que mudou: não desligue a validação do Flyway");
-    }
-
-    // ---- apoio
-
-    static long contar(Connection c, String tabela) throws SQLException {
-        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("select count(*) from " + tabela)) {
-            r.next();
-            return r.getLong(1);
-        }
-    }
-
-    static List<String> tabelas(Connection c) throws SQLException {
-        List<String> t = new ArrayList<>();
-        try (ResultSet r = c.getMetaData().getTables(null, "public", "%", new String[] {"TABLE", "BASE TABLE"})) {
-            while (r.next()) {
-                String nome = r.getString("TABLE_NAME").toLowerCase(Locale.ROOT);
-                if (!nome.equals("flyway_schema_history")) t.add(nome);
-            }
-        }
-        return t;
-    }
-
-    static Set<String> colunas(Connection c, String tabela) throws SQLException {
-        Set<String> s = new LinkedHashSet<>();
-        DatabaseMetaData m = c.getMetaData();
-        try (ResultSet r = m.getColumns(null, "public", tabela, "%")) {
-            while (r.next()) s.add(r.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
-        }
-        return s;
-    }
-
-    /** Copia de A para B as colunas que existem nos dois, tabela por tabela, até as chaves estrangeiras deixarem. */
-    static void copiar(Connection a, Connection b) throws SQLException {
-        List<String> faltam = new ArrayList<>(tabelas(b));
-        for (int volta = 0; volta < 10 && !faltam.isEmpty(); volta++) {
-            for (String tabela : List.copyOf(faltam)) {
-                Set<String> comuns = colunas(b, tabela);
-                comuns.retainAll(colunas(a, tabela));
-                if (comuns.isEmpty()) {
-                    faltam.remove(tabela);
-                    continue;
-                }
-                String lista = String.join(", ", comuns);
-                String marcas = String.join(", ", comuns.stream().map(x -> "?").toList());
-                b.setAutoCommit(false);
-                try (Statement s = a.createStatement();
-                     ResultSet r = s.executeQuery("select " + lista + " from " + tabela);
-                     PreparedStatement p = b.prepareStatement("insert into " + tabela + " (" + lista + ") values (" + marcas + ")")) {
-                    while (r.next()) {
-                        for (int i = 1; i <= comuns.size(); i++) p.setObject(i, r.getObject(i));
-                        p.addBatch();
-                    }
-                    p.executeBatch();
-                    b.commit();
-                    faltam.remove(tabela);
-                } catch (SQLException chaveEstrangeira) {
-                    b.rollback();
-                } finally {
-                    b.setAutoCommit(true);
-                }
-            }
-        }
-        assertTrue(faltam.isEmpty(), "não deu para copiar: " + faltam);
     }
 }

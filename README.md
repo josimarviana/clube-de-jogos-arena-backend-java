@@ -27,7 +27,12 @@ bash tests/confere-capitulos.sh           # os capítulos listados em capitulos-
 
 Os testes falam com a sua Arena pela rede, como um jogador faria. Nos caps. 1 a 3 eles ligam o `ServidorSimples`; do cap. 4 em diante, o `ArenaApplication`, numa porta livre e com banco H2 em memória. O cap. 4 roda de novo os testes dos caps. 1 a 3, agora contra o Spring.
 
-Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker. Sem Docker eles são pulados.
+Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker ligado. Sem Docker eles são **pulados**, e o Maven termina verde do mesmo jeito: confira o `Skipped` no relatório. Eles têm a etiqueta `banco`, que você também pode usar nos seus:
+
+```bash
+./mvnw test -DexcludedGroups=banco        # só os que não pedem Docker
+./mvnw test -Dgroups=banco                # só os que usam o PostgreSQL
+```
 
 ## O que os testes esperam do seu código
 
