@@ -47,6 +47,7 @@ Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker 
 - Cap. 20: um bean `aluno.websocket.AoVivo`.
 - Cap. 21: o nível de alguém num jogo é o número de partidas vencidas nele. Com até 2 de diferença, o par se forma logo; sem ninguém do nível, a espera vai abrindo a escolha, e dois jogadores com 3 de diferença se encontram em menos de 20 segundos.
 - Cap. 22: dois pedidos com o mesmo número: um recebe 201, e o outro, 409 `/erros/numero-ocupado`, também quando duas Arenas usam o mesmo banco. Uma partida que demora a gravar não segura as outras. O teste troca o `Placar` por um que para no meio da gravação. Se um teste estoura o tempo, procure uma trava que ficou fechada.
+- Cap. 23: a hora vem de um bean `java.time.Clock`; o teste põe outro, com `@Primary`, que só anda quando ele manda. Nenhuma parte da Arena que trate de tempo de partida pode chamar `Instant.now()`. O `ritmo` é aceito em `POST /partidas` e em `POST /fila` (sem `incrementoSegundos`, vale zero). O fim por tempo tem motivo `tempo`, aparece na primeira leitura depois do prazo e também chega a quem só espera. Depois de um reinício no mesmo banco, o relógio e o motivo do fim são os mesmos.
 - As propriedades `arena.espera` (cap. 3), `arena.jwt.validade` (cap. 18), `arena.arbitros` e `arena.admins` (cap. 19).
 
 ## Os adaptadores
