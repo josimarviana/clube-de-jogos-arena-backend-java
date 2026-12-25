@@ -46,6 +46,7 @@ Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker 
 - Cap. 18: `POST /sessoes` devolve `token` e `expiraEm`; a recusa é 401, com a mesma mensagem para a senha errada e para o apelido que não existe. Assistir continua livre; jogar, abrir, abandonar e ver os lances legais pedem o token. A chave não vem no repositório: os testes ligam a Arena sem `ARENA_JWT_SEGREDO`.
 - Cap. 20: um bean `aluno.websocket.AoVivo`.
 - Cap. 21: o nível de alguém num jogo é o número de partidas vencidas nele. Com até 2 de diferença, o par se forma logo; sem ninguém do nível, a espera vai abrindo a escolha, e dois jogadores com 3 de diferença se encontram em menos de 20 segundos.
+- Cap. 22: dois pedidos com o mesmo número: um recebe 201, e o outro, 409 `/erros/numero-ocupado`, também quando duas Arenas usam o mesmo banco. Uma partida que demora a gravar não segura as outras. O teste troca o `Placar` por um que para no meio da gravação. Se um teste estoura o tempo, procure uma trava que ficou fechada.
 - As propriedades `arena.espera` (cap. 3), `arena.jwt.validade` (cap. 18), `arena.arbitros` e `arena.admins` (cap. 19).
 
 ## Os adaptadores
