@@ -1,6 +1,7 @@
 package cap27;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import apoio.Cliente;
@@ -10,7 +11,17 @@ import apoio.Servidores;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,11 +34,26 @@ import tools.jackson.databind.JsonNode;
 /**
  * Cap. 27: o ranking em cache. A segunda consulta igual não vai ao banco; quando uma partida termina (o lance
  * que acaba com ela), o ranking daquele jogo sai do cache e a próxima consulta já mostra o Elo novo.
- * O teste embrulha o DataSource da Arena e conta os comandos SQL que leem a tabela elo.
+ * O teste embrulha o DataSource da Arena e conta os comandos SQL que leem a tabela elo. Ele também sabe segurar
+ * uma leitura no meio: o banco já respondeu, e quem perguntou ainda não recebeu.
  */
 class Cap27Test {
 
     static final AtomicInteger LEITURAS_DO_ELO = new AtomicInteger();
+
+    /** Uma leitura parada depois de o banco responder. */
+    static final class Demora {
+        final CountDownLatch leu = new CountDownLatch(1), siga = new CountDownLatch(1);
+        volatile boolean desistiu;
+
+        void passar() throws InterruptedException {
+            leu.countDown();
+            desistiu = !siga.await(5, TimeUnit.SECONDS);    // quem espera a leitura para limpar o cache não trava o teste
+        }
+    }
+
+    /** A próxima leitura da tabela elo que devolver uma lista (order by) para aqui, uma vez só. */
+    static final AtomicReference<Demora> SEGURAR = new AtomicReference<>();
 
     /** Embrulha o DataSource: cada prepareStatement/createStatement que lê "from elo" conta um. */
     @Configuration(proxyBeanMethods = false)
@@ -50,10 +76,21 @@ class Cap27Test {
         static Connection conexao(Connection c) {
             return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[] {Connection.class},
                     (p, m, args) -> {
-                        if ((m.getName().equals("prepareStatement")) && args != null && args[0] instanceof String sql
-                                && sql.toLowerCase().matches("(?s).*\\bfrom\\s+elo\\b.*"))
-                            LEITURAS_DO_ELO.incrementAndGet();
-                        return chamar(c, m, args);
+                        Object r = chamar(c, m, args);
+                        if (!m.getName().equals("prepareStatement") || !(args[0] instanceof String sql)
+                                || !sql.toLowerCase().matches("(?s).*\\bfrom\\s+elo\\b.*")) return r;
+                        LEITURAS_DO_ELO.incrementAndGet();
+                        return sql.toLowerCase().contains("order by") ? comando((PreparedStatement) r) : r;
+                    });
+        }
+
+        static PreparedStatement comando(PreparedStatement c) {
+            return (PreparedStatement) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+                    new Class<?>[] {PreparedStatement.class}, (p, m, args) -> {
+                        Object r = chamar(c, m, args);
+                        Demora d = m.getName().equals("executeQuery") ? SEGURAR.getAndSet(null) : null;
+                        if (d != null) d.passar();
+                        return r;
                     });
         }
 
@@ -135,5 +172,58 @@ class Cap27Test {
         ranking("damas");
         assertTrue(LEITURAS_DO_ELO.get() > depoisDoFim);
         assertTrue(depoisDoFim >= antes);
+    }
+
+    @Test
+    void cemPedidosJuntosFazemUmaConta() throws Exception {
+        brancasVencem(Cliente.jogador(arena.url(), "gabi"), Cliente.jogador(arena.url(), "hugo"));   // o cache esvaziou
+        int antes = LEITURAS_DO_ELO.get();
+        Demora demora = new Demora();
+        SEGURAR.set(demora);
+        Set<JsonNode> respostas = new HashSet<>();
+        try (var fios = Executors.newFixedThreadPool(100)) {
+            List<Future<JsonNode>> pedidos = new ArrayList<>();
+            for (int i = 0; i < 100; i++) pedidos.add(fios.submit(() -> ranking("damas")));
+            assertTrue(demora.leu.await(10, TimeUnit.SECONDS), "ninguém foi ao banco");
+            Thread.sleep(300);                                          // tempo para os outros chegarem
+            demora.siga.countDown();
+            for (var p : pedidos) respostas.add(p.get());
+        }
+        assertEquals(1, LEITURAS_DO_ELO.get() - antes, "o cache estava vazio, e cada um fez a sua conta");
+        assertEquals(1, respostas.size());
+    }
+
+    @Test
+    void aLeituraQueComecouAntesDoFimNaoFicaGuardada() throws Exception {
+        Cliente ana = Cliente.jogador(arena.url(), "ana"), beto = Cliente.jogador(arena.url(), "beto");
+        brancasVencem(Cliente.jogador(arena.url(), "gabi"), Cliente.jogador(arena.url(), "hugo"));   // o cache esvaziou
+        Demora demora = new Demora();
+        SEGURAR.set(demora);
+        try (var fio = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> atrasado = fio.submit(() -> ranking("damas"));
+            assertTrue(demora.leu.await(10, TimeUnit.SECONDS), "ninguém foi ao banco");
+            brancasVencem(ana, beto);                                    // acaba com a leitura no ar
+            assertFalse(demora.desistiu, "o lance que termina a partida ficou esperando a leitura do ranking");
+            demora.siga.countDown();
+            assertEquals(null, eloNoRanking(atrasado.get(), ana), "ele perguntou antes do fim");
+        }
+        assertEquals(1216, eloNoRanking(ranking("damas"), ana), "a resposta velha ficou no cache");
+    }
+
+    /** Aqui o juiz é o de verdade: o xadrez que empata é o afogamento do cap. 25. */
+    @Test
+    void oEmpateTambemMudaORanking() {
+        try (var outra = Servidores.spring()) {
+            Cliente ana = Cliente.jogador(outra.url(), "ana"), beto = Cliente.jogador(outra.url(), "beto");
+            assertEquals(null, eloNoRanking(ana.get("/api/v1/ranking?jogo=xadrez").json(), ana));
+            Partidas.empatar(ana, beto, Partidas.xadrez(ana, beto));
+            assertEquals(1200, eloNoRanking(ana.get("/api/v1/ranking?jogo=xadrez").json(), ana));
+        }
+    }
+
+    @Test
+    void oJogoQueNaoExisteContinua400() {
+        for (int i = 0; i < 2; i++)
+            Partidas.confereProblema(Cliente.anonimo(arena.url()).get("/api/v1/ranking?jogo=domino"), 400);
     }
 }
