@@ -57,6 +57,20 @@ public final class Partidas {
     /** A abertura que chega numa captura dupla das pretas: 23-19, 9-14, 22-18 e então 14x23x16. */
     public static final String[] ABERTURA_COM_CAPTURA_DUPLA = {"23-19", "9-14", "22-18", "14x23x16"};
 
+    /** O afogamento em dez lances das brancas, atribuído a Sam Loyd: as pretas ficam sem lance e sem xeque. */
+    private static final String[] AFOGAMENTO = {"e2e3", "a7a5", "d1h5", "a8a6", "h5a5", "h7h5", "h2h4", "a6h6", "a5c7",
+            "f7f6", "c7d7", "e8f7", "d7b7", "d8d3", "b7b8", "d3h7", "b8c8", "f7g6", "c8e6"};
+
+    /** Joga uma partida de xadrez que ainda não começou até o empate. */
+    public static void empatar(Cliente brancas, Cliente pretas, String id) {
+        for (int i = 0; i < AFOGAMENTO.length; i++) {
+            String l = AFOGAMENTO[i];
+            Resposta r = (i % 2 == 0 ? brancas : pretas).post("/api/v1/partidas/" + id + "/lances", "{\"numero\":" + (i + 1)
+                    + ",\"lance\":{\"jogo\":\"xadrez\",\"de\":\"" + l.substring(0, 2) + "\",\"para\":\"" + l.substring(2) + "\"}}");
+            assertEquals(201, r.status(), r::toString);
+        }
+    }
+
     public static void confereProblema(Resposta r, int status) {
         assertEquals(status, r.status(), () -> "esperava " + status + ": " + r);
         assertTrue(r.json() != null && r.json().has("type") && r.json().has("title"),

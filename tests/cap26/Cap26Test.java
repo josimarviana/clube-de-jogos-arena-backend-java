@@ -12,6 +12,7 @@ import apoio.RelogioDeTeste;
 import apoio.Resposta;
 import apoio.Servidores;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,7 +28,7 @@ import tools.jackson.databind.JsonNode;
  * Cap. 26: torneios. Quem é admin vem de arena.admins. O admin cria o torneio com a hora de início; os jogadores
  * se inscrevem antes dela; quando o relógio da Arena passa do início, ela emparelha a primeira rodada sozinha, e
  * cada rodada nova sai quando todas as partidas da anterior acabam. Vitória vale 1, empate meio, folga 1.
- * Nos testes as partidas acabam por abandono (quem abandona perde) ou por empate combinado.
+ * Aqui as partidas acabam por abandono (quem abandona perde), pelo tempo ou por um afogamento no xadrez.
  */
 class Cap26Test {
 
@@ -124,9 +125,7 @@ class Cap26Test {
     }
 
     static void empatam(Map<String, Cliente> todos, JsonNode partida) {
-        String id = partida.get("id").asString();
-        assertEquals(200, todos.get(apelido(partida, 0)).post("/api/v1/partidas/" + id + "/empate", null).status());
-        assertEquals(200, todos.get(apelido(partida, 1)).post("/api/v1/partidas/" + id + "/empate", null).status());
+        Partidas.empatar(todos.get(apelido(partida, 0)), todos.get(apelido(partida, 1)), partida.get("id").asString());
     }
 
     static void comecar(String torneio) {
@@ -138,7 +137,7 @@ class Cap26Test {
 
     @Test
     void quarentaInscritosFecham6RodadasSemNinguemRepetirAdversario() {
-        String t = criar("damas", null, "suico", 6);
+        String t = criar("xadrez", null, "suico", 6);
         Map<String, Cliente> todos = inscrever(t, 40);
         comecar(t);
         Set<String> pares = new HashSet<>();
@@ -196,6 +195,118 @@ class Cap26Test {
         double soma = 0;
         for (JsonNode l : detalhe(t).get("classificacao")) soma += l.get("pontos").asDouble();
         assertEquals(10 + 5, soma, 1e-9, "dez partidas e cinco folgas, um ponto cada");
+    }
+
+    @Test
+    void noEmpateDePontosFicaNaFrenteQuemEnfrentouOsMaisFortes() {
+        String t = criar("damas", null, "suico", 3);
+        Map<String, Cliente> todos = inscrever(t, 8);
+        List<String> ordem = new ArrayList<>(todos.keySet());
+        comecar(t);
+        // vence sempre quem se inscreveu depois: a ordem de inscrição não serve de desempate por acaso
+        for (int n = 1; n <= 3; n++)
+            for (JsonNode p : esperarRodada(t, n).get("partidas"))
+                abandona(todos, p, ordem.indexOf(apelido(p, 0)) < ordem.indexOf(apelido(p, 1)) ? 0 : 1);
+        esperarEstado(t, "encerrado");
+        Map<String, Double> pontos = new LinkedHashMap<>();
+        for (JsonNode l : detalhe(t).get("classificacao")) pontos.put(l.get("apelido").asString(), l.get("pontos").asDouble());
+        Map<String, Double> dosAdversarios = new LinkedHashMap<>();
+        for (JsonNode r : rodadas(t))
+            for (JsonNode p : r.get("partidas")) {
+                dosAdversarios.merge(apelido(p, 0), pontos.get(apelido(p, 1)), Double::sum);
+                dosAdversarios.merge(apelido(p, 1), pontos.get(apelido(p, 0)), Double::sum);
+            }
+        String anterior = null;
+        Set<Double> diferentes = new HashSet<>();
+        for (String quem : pontos.keySet()) {
+            if (anterior != null && pontos.get(anterior).equals(pontos.get(quem)))
+                assertTrue(dosAdversarios.get(anterior) >= dosAdversarios.get(quem),
+                        anterior + " está na frente de " + quem + " com adversários mais fracos: " + dosAdversarios);
+            if (pontos.get(quem) == 2.0) diferentes.add(dosAdversarios.get(quem));
+            anterior = quem;
+        }
+        assertTrue(diferentes.size() > 1, "o teste não vale nada se todos tiverem a mesma soma");
+    }
+
+    @Test
+    void quemNaoApareceNaoSeguraARodada() {
+        String t = criar("damas", null, "suico", 1);
+        Map<String, Cliente> todos = inscrever(t, 2);
+        comecar(t);
+        JsonNode p = esperarRodada(t, 1).get("partidas").get(0);
+        relogio.avancar(Duration.ofHours(1));
+        esperarEstado(t, "encerrado");
+        assertEquals(apelido(p, 1), detalhe(t).get("campeao").asString(), "perde quem estava com a vez");
+        assertEquals("tempo", todos.get(apelido(p, 1)).get("/api/v1/partidas/" + p.get("id").asString())
+                .json().get("situacao").get("motivo").asString());
+    }
+
+    @Test
+    void aPartidaAnuladaEJogadaDeNovo() {
+        String t = criar("damas", null, "eliminatorio", null);
+        Map<String, Cliente> todos = inscrever(t, 2);
+        comecar(t);
+        String anulada = esperarRodada(t, 1).get("partidas").get(0).get("id").asString();
+        assertEquals(200, admin.post("/api/v1/partidas/" + anulada + "/anulacao", null).status());
+        long fim = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        JsonNode mesa = null;
+        while (System.nanoTime() < fim) {
+            JsonNode agora = rodadas(t).get(0).get("partidas");
+            if (agora.size() == 1 && !agora.get(0).get("id").asString().equals(anulada)) {
+                mesa = agora.get(0);
+                break;
+            }
+            dormir();
+        }
+        assertNotNull(mesa, "a mesa da partida anulada não ganhou outra");
+        assertEquals("andamento", detalhe(t).get("estado").asString());
+        abandona(todos, mesa, 0);
+        esperarEstado(t, "encerrado");
+        assertEquals(apelido(mesa, 1), detalhe(t).get("campeao").asString());
+    }
+
+    @Test
+    void oTorneioContinuaDepoisDoReinicio() {
+        String banco = "spring.datasource.url=jdbc:h2:mem:torneio" + System.nanoTime()
+                + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE";
+        String chave = "arena.jwt.segredo=um-segredo-de-teste-com-mais-de-32-bytes";
+        String dono = "arena.admins=" + nomeDaAdmin;
+        String t;
+        List<Cliente> eles = new ArrayList<>();
+        try (var uma = Servidores.spring(banco, chave, dono)) {
+            Cliente a = Cliente.jogadorComApelidoExato(uma.url(), nomeDaAdmin);
+            Resposta r = a.post("/api/v1/torneios", "{\"nome\":\"Copa\",\"jogo\":\"damas\",\"formato\":\"suico\",\"rodadas\":2,\"inicio\":\""
+                    + Instant.now().plus(Duration.ofHours(1)) + "\"}");
+            assertEquals(201, r.status(), r::toString);
+            t = r.texto("id");
+            for (int i = 0; i < 4; i++) {
+                Cliente c = Cliente.jogador(uma.url(), "r" + i);
+                assertEquals(201, c.post("/api/v1/torneios/" + t + "/inscricoes", null).status());
+                eles.add(c);
+            }
+        }
+        try (var outra = Servidores.spring(new Class<?>[] {RelogioDeTeste.Config.class}, banco, chave, dono)) {
+            outra.bean(RelogioDeTeste.class).avancar(Duration.ofHours(2));
+            Cliente olha = Cliente.anonimo(outra.url());
+            JsonNode r = null;
+            for (int i = 0; i < 150 && (r == null || r.isEmpty()); i++) {
+                dormir();
+                r = olha.get("/api/v1/torneios/" + t + "/rodadas").json();
+            }
+            assertEquals(1, r.size(), "a primeira rodada não saiu depois do reinício");
+            assertEquals(2, r.get(0).get("partidas").size());
+            assertEquals(4, olha.get("/api/v1/torneios/" + t).json().get("inscritos").asInt());
+        }
+    }
+
+    @Test
+    void semDoisInscritosOTorneioECancelado() {
+        String t = criar("damas", null, "suico", 3);
+        inscrever(t, 1);
+        relogio.avancar(Duration.ofHours(2));
+        esperarEstado(t, "cancelado");
+        assertEquals(0, rodadas(t).size());
+        assertTrue(detalhe(t).get("campeao") == null || detalhe(t).get("campeao").isNull());
     }
 
     // ------------------------------------------------------------------ eliminatório
