@@ -22,7 +22,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Cap. 21: a fila de espera. Quem entra recebe a partida pelo aviso partida-criada (GET /fila/eventos).
- * O nível é o número de vitórias no jogo: até 2 de diferença, joga logo; mais que isso, espera um pouco.
+ * O nível é o número de vitórias no jogo (do cap. 25 em diante, o Elo): os parecidos jogam logo; os outros esperam um pouco.
  */
 class Cap21Test {
 
