@@ -7,3 +7,5 @@ __pycache__/
 *.mv.db
 *.trace.db
 adapters/cpp/arena
+# as senhas da Arena (cap. 29)
+.env
