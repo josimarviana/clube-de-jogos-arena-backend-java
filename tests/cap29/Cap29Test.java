@@ -206,6 +206,7 @@ class Cap29Test {
                 .withEnv("ARENA_JWT_SEGREDO", "segredo-do-teste-do-capitulo-29-com-mais-de-32-letras")
                 .withEnv("ARENA_BANCO_SENHA", "senha-do-teste-do-capitulo-29")
                 .withEnv("ARENA_PORTA", "0")
+                .withEnv("ARENA_IMAGEM", "arena-do-teste")     // cap. 30: não troca a imagem de quem já usa a Arena
                 .withExposedService("arena", 8080,
                         Wait.forHttp("/api/v1/torneios").forStatusCode(200).withStartupTimeout(Duration.ofMinutes(3)))) {
             compose.start();

@@ -54,6 +54,7 @@ Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker 
 - Cap. 27: o ranking fica guardado na memória, um por jogo, até acabar uma partida daquele jogo. Cem pedidos ao mesmo tempo, com o cache vazio, fazem uma leitura da tabela `elo`. A leitura que começou antes do fim pode responder a quem perguntou, mas não pode ficar guardada. O lance que termina a partida não espera quem está lendo o ranking. O teste conta os comandos SQL com `from elo` e sabe segurar no meio a leitura que tem `order by`.
 - Cap. 28: três avisos: `comecou` para cada pessoa da mesa, `sua-vez` para a pessoa que ficou com a vez depois de um lance, `fim` para cada pessoa; o computador não recebe. O aviso é gravado na transação do lance e entregue por outro fio: um `Carteiro` lento não atrasa o lance, nem a fila de adversários, nem os relógios. Se ele lança exceção, a Arena tenta de novo, com esperas que crescem até 30 s, e os avisos dos outros continuam saindo. Um aviso pendente sobrevive ao desligamento, e duas Arenas no mesmo banco não entregam o mesmo aviso.
 - Cap. 29: `Dockerfile`, `.dockerignore` e `compose.yaml` ficam na raiz. Os serviços se chamam `banco` e `arena`. O `compose.yaml` lê `ARENA_BANCO_SENHA` e `ARENA_JWT_SEGREDO`, sem valor de reserva, e a porta de fora de `ARENA_PORTA` (8080, se ninguém disser outra). A imagem tem dois estágios; o último leva o JRE 21, não roda como root e chama a Arena com o `ENTRYPOINT` em lista. O `healthcheck` do banco pergunta pela rede (`-h localhost`). O `.env` fica fora do Git e da imagem. Com o Docker ligado, um teste sobe tudo do zero, joga, desliga a Arena e confere se a partida continua lá; sem Docker, ele é pulado.
+- Cap. 30: o fluxo fica em `.github/workflows/arena.yml`, ao lado do `testes.yml`, que continua como está. Ele roda em todo pull request e no push do `main`, baixa o código, instala o Java 21 e roda os testes sem esconder as falhas (`bash tests/confere-capitulos.sh` serve). O nome desse trabalho não pode ser `testes`, que já existe. Outro trabalho publica a imagem com `docker push`, só no `main`, só depois dos testes (`needs`), com o commit no nome. No alto, `permissions` só de leitura; todo trabalho tem `timeout-minutes`; toda ação tem versão. No `compose.yaml`, a Arena ganha um `image` com a versão vinda do `.env`. A regra que barra o vermelho se liga no GitHub, em Settings, e os testes não a enxergam.
 - As propriedades `arena.espera` (cap. 3), `arena.jwt.validade` (cap. 18), `arena.arbitros` e `arena.admins` (cap. 19).
 
 ## Os adaptadores
@@ -68,7 +69,7 @@ O apêndice de cada livro mostra como compilar e jogar.
 
 ## A CI
 
-A cada push, o GitHub compila tudo e roda os testes de todos os capítulos. Ela só fica vermelha se algo não compilar, ou se falhar um capítulo que você marcou em `capitulos-feitos.txt`.
+O `testes.yml` já vem pronto. A cada push, o GitHub compila tudo e roda os testes de todos os capítulos. Ele só fica vermelha se algo não compilar, ou se falhar um capítulo que você marcou em `capitulos-feitos.txt`.
 
 ## Licença
 
