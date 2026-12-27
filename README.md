@@ -56,6 +56,7 @@ Os testes do cap. 15 usam o PostgreSQL pelo Testcontainers e precisam do Docker 
 - Cap. 29: `Dockerfile`, `.dockerignore` e `compose.yaml` ficam na raiz. Os serviços se chamam `banco` e `arena`. O `compose.yaml` lê `ARENA_BANCO_SENHA` e `ARENA_JWT_SEGREDO`, sem valor de reserva, e a porta de fora de `ARENA_PORTA` (8080, se ninguém disser outra). A imagem tem dois estágios; o último leva o JRE 21, não roda como root e chama a Arena com o `ENTRYPOINT` em lista. O `healthcheck` do banco pergunta pela rede (`-h localhost`). O `.env` fica fora do Git e da imagem. Com o Docker ligado, um teste sobe tudo do zero, joga, desliga a Arena e confere se a partida continua lá; sem Docker, ele é pulado.
 - Cap. 30: o fluxo fica em `.github/workflows/arena.yml`, ao lado do `testes.yml`, que continua como está. Ele roda em todo pull request e no push do `main`, baixa o código, instala o Java 21 e roda os testes sem esconder as falhas (`bash tests/confere-capitulos.sh` serve). O nome desse trabalho não pode ser `testes`, que já existe. Outro trabalho publica a imagem com `docker push`, só no `main`, só depois dos testes (`needs`), com o commit no nome. No alto, `permissions` só de leitura; todo trabalho tem `timeout-minutes`; toda ação tem versão. No `compose.yaml`, a Arena ganha um `image` com a versão vinda do `.env`. A regra que barra o vermelho se liga no GitHub, em Settings, e os testes não a enxergam.
 - Cap. 31: `GET /actuator/health` é aberto e diz só `UP` ou `DOWN`; `GET /actuator/metrics` pede `admin`; o resto do Actuator responde 404, até para `admin`. As métricas da Arena se chamam `arena.partidas.ao.vivo` (as que correm agora, na memória) e `arena.conexoes` (as telas do cap. 20). Cada pedido vira uma linha no logger `arena.pedidos`, em INFO, com o caminho, o status, o tempo (`12ms`) e quem pediu (`quem=apelido`), também quando a Segurança o recusa com 401 ou 403. Senha, token e o que vem depois do `?` não aparecem. Na raiz, o `compose.nuvem.yaml` se soma ao `compose.yaml`: um serviço abre a 80 e a 443, guarda o certificado num volume com nome e lê `ARENA_DOMINIO`; a Arena e o banco não abrem porta ali, e o log da Arena tem tamanho máximo. O `.github/workflows/vigia.yml` pergunta por `/actuator/health` de tempos em tempos, com prazo e sem esconder a falha.
+- Cap. 32: `escolas`, no detalhe do torneio, é a soma dos pontos de quem representa cada escola, também com o torneio em andamento. Duas grafias que só diferem em acento, maiúscula ou espaço são a mesma escola, e vai a grafia que mais gente usou. Quem não informou a escola fica fora da soma e continua na `classificacao`, sem o campo `escola`. No empate, vem antes a escola com menos jogadores; no empate dos dois, a posição é a mesma e a seguinte pula. A soma não muda quando a Arena reinicia.
 - As propriedades `arena.espera` (cap. 3), `arena.jwt.validade` (cap. 18), `arena.arbitros` e `arena.admins` (cap. 19).
 
 ## Os adaptadores
@@ -67,6 +68,13 @@ Cada adaptador liga o jogo de um livro à Arena. Ele só usa o contrato daquele 
 - `adapters/python/arena.py`: baralho, livro 3 (só a biblioteca padrão do Python). O baralho entra na Arena no cap. 24.
 
 O apêndice de cada livro mostra como compilar e jogar.
+
+## As ferramentas do torneio
+
+Usam só o contrato e a biblioteca padrão do Python (cap. 32).
+
+- `ferramentas/ensaio.py`: o ensaio geral, com 41 robôs e três torneios. **Só numa Arena de teste**: as contas e as partidas ficam no banco.
+- `ferramentas/relatorio.py`: escreve em Markdown os resultados, a soma por escola e a taça. As perguntas do fim são suas.
 
 ## A CI
 

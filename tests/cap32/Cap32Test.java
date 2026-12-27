@@ -1,6 +1,7 @@
 package cap32;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -28,11 +29,14 @@ import tools.jackson.databind.JsonNode;
  * damas no suíço, xadrez no eliminatório e escopa no suíço com folga. Cada conta joga sozinha, escolhendo ao
  * acaso entre os lances legais que a Arena manda, como faria um adaptador do livro 1, 2 ou 3. Partida que passa
  * do limite de lances termina com abandono de quem tem a vez. No fim, cada torneio tem campeão e a soma por escola.
+ *
+ * Os outros testes olham só a soma: o nome digitado de vários jeitos, quem não disse a escola, o empate e a Arena que
+ * cai no meio do torneio.
  */
 class Cap32Test {
 
     static final int LIMITE_DE_LANCES = 160;
-    static final List<String> ESCOLAS = List.of("IFTM Paracatu", "Escola do Córrego Rico", "Colégio da Serra", "Escola Vereda");
+    static final List<String> ESCOLAS = List.of("Instituto Buriti Dourado", "Escola Vizinha", "Escola da Estrada", "Escola de Longe");
 
     static Servidores.Ligado arena;
     static RelogioDeTeste relogio;
@@ -169,6 +173,148 @@ class Cap32Test {
         // cada partida de dois humanos mexeu no Elo; o ranking de cada jogo tem quem jogou
         for (String jogo : List.of("damas", "xadrez", "baralho"))
             assertTrue(Cliente.anonimo(arena.url()).get("/api/v1/ranking?jogo=" + jogo).json().size() > 0, jogo);
+    }
+
+    // ------------------------------------------------------------------ a soma por escola
+
+    static Cliente aluno(String escola) {
+        return Cliente.jogadorDaEscola(arena.url(), "aluno", escola);
+    }
+
+    /** As escolas de um torneio que ainda não começou, com estas pessoas inscritas. */
+    static JsonNode escolasDe(Cliente... quem) {
+        String t = criar("damas", null, "suico", 2);
+        inscrever(t, List.of(quem));
+        return detalhe(t).get("escolas");
+    }
+
+    static List<String> nomes(JsonNode escolas) {
+        List<String> r = new ArrayList<>();
+        for (JsonNode e : escolas) r.add(e.get("escola").asString());
+        return r;
+    }
+
+    @Test
+    void oMesmoNomeDigitadoDeVariosJeitosEUmaEscolaSo() {
+        JsonNode e = escolasDe(aluno("Escola da Estação"), aluno("escola da estação"), aluno("ESCOLA DA ESTAÇÃO"),
+                aluno("Escola da Estacao"), aluno("  Escola  da Estação "));
+        assertEquals(1, e.size(), () -> "é uma escola só: " + e);
+        assertEquals(5, e.get(0).get("jogadores").asInt());
+    }
+
+    @Test
+    void noTelaoVaiAGrafiaQueMaisGenteUsou() {
+        assertEquals(List.of("Escola da Estação"),
+                nomes(escolasDe(aluno("ESCOLA DA ESTACAO"), aluno("Escola da Estação"), aluno("escola da estacao"),
+                        aluno("Escola da Estação"))));
+    }
+
+    @Test
+    void escolasDeNomesParecidosNaoSeJuntam() {
+        JsonNode e = escolasDe(aluno("Escola 1"), aluno("Escola 2"), aluno("Escola 12"));
+        assertEquals(Set.of("Escola 1", "Escola 2", "Escola 12"), new HashSet<>(nomes(e)));
+    }
+
+    @Test
+    void quemNaoDisseAEscolaFicaForaDaSomaEContinuaNaClassificacao() {
+        String t = criar("damas", null, "suico", 2);
+        inscrever(t, List.of(Cliente.jogador(arena.url(), "porteiro"), aluno(""), aluno("   "), aluno("Escola 1")));
+        JsonNode d = detalhe(t);
+        assertEquals(4, d.get("classificacao").size());
+        for (JsonNode c : d.get("classificacao"))
+            if (c.get("apelido").asString().startsWith("porteiro"))
+                assertFalse(c.has("escola"), () -> "quem não disse a escola aparece sem o campo: " + c);
+        assertEquals(List.of("Escola 1"), nomes(d.get("escolas")));
+        assertEquals(1, d.get("escolas").get(0).get("jogadores").asInt());
+    }
+
+    @Test
+    void noEmpateVemAntesQuemTrouxeMenosGente() {
+        JsonNode e = escolasDe(aluno("Escola 1"), aluno("Escola 1"), aluno("Escola 2"));
+        assertEquals(List.of("Escola 2", "Escola 1"), nomes(e));
+        assertEquals(1, e.get(0).get("posicao").asInt());
+        assertEquals(2, e.get(1).get("posicao").asInt());
+    }
+
+    @Test
+    void empateNosPontosENaGenteDivideAPosicao() {
+        JsonNode e = escolasDe(aluno("Escola 1"), aluno("Escola 2"), aluno("Escola 3"), aluno("Escola 3"));
+        List<Integer> posicoes = new ArrayList<>();
+        for (JsonNode x : e) posicoes.add(x.get("posicao").asInt());
+        assertEquals(List.of(1, 1, 3), posicoes, "duas em primeiro, nenhuma em segundo");
+    }
+
+    @Test
+    void torneioSemEscolaNenhumaTemAListaVazia() {
+        assertEquals(0, escolasDe(Cliente.jogador(arena.url(), "avulsa"), Cliente.jogador(arena.url(), "avulso")).size());
+    }
+
+    /** A Arena cai com a segunda rodada em andamento. Quando volta, a soma é a mesma, e o torneio chega ao fim. */
+    @Test
+    void aArenaCaiNoMeioDoTorneioEASomaContinua() {
+        String banco = "spring.datasource.url=jdbc:h2:mem:queda" + System.nanoTime()
+                + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE";
+        String papel = "arena.admins=" + nomeDaAdmin;
+        String t;
+        JsonNode antes;
+        Class<?>[] comRelogio = {RelogioDeTeste.Config.class};
+        try (Servidores.Ligado uma = Servidores.spring(comRelogio, banco, papel)) {
+            Cliente dona = Cliente.jogadorComApelidoExato(uma.url(), nomeDaAdmin);
+            Resposta r = dona.post("/api/v1/torneios", "{\"nome\":\"queda\",\"jogo\":\"damas\",\"formato\":\"suico\","
+                    + "\"rodadas\":2,\"inicio\":\"" + java.time.Instant.now().plus(Duration.ofHours(1)) + "\"}");
+            assertEquals(201, r.status(), r::toString);
+            t = r.texto("id");
+            for (int i = 0; i < 4; i++) {
+                String escola = i % 2 == 0 ? "Escola 1" : "escola 2";
+                Cliente c = Cliente.jogadorDaEscola(uma.url(), "q" + i, escola);
+                assertEquals(201, c.post("/api/v1/torneios/" + t + "/inscricoes", null).status());
+            }
+            uma.bean(RelogioDeTeste.class).avancar(Duration.ofHours(2));
+            for (JsonNode mesa : esperarMesas(uma.url(), t, 1)) abandonar(uma.url(), mesa);
+            esperarMesas(uma.url(), t, 2);
+            antes = Cliente.anonimo(uma.url()).get("/api/v1/torneios/" + t).json();
+            assertEquals(2.0, soma(antes.get("escolas")), 1e-9, "a primeira rodada distribuiu dois pontos");
+        }
+        try (Servidores.Ligado outra = Servidores.spring(comRelogio, banco, papel)) {
+            outra.bean(RelogioDeTeste.class).avancar(Duration.ofHours(2));
+            String url = outra.url();
+            assertEquals(antes.get("escolas"), Cliente.anonimo(url).get("/api/v1/torneios/" + t).json().get("escolas"),
+                    "a soma de antes da queda");
+            for (JsonNode mesa : esperarMesas(url, t, 2)) abandonar(url, mesa);
+            JsonNode d = null;
+            for (int i = 0; i < 100; i++) {
+                d = Cliente.anonimo(url).get("/api/v1/torneios/" + t).json();
+                if ("encerrado".equals(d.get("estado").asString())) break;
+                dormir();
+            }
+            assertEquals("encerrado", d.get("estado").asString(), "depois da queda, o torneio chega ao fim");
+            assertEquals(4.0, soma(d.get("escolas")), 1e-9);
+        }
+    }
+
+    static JsonNode esperarMesas(String url, String torneio, int rodada) {
+        for (int i = 0; i < 200; i++) {
+            JsonNode r = Cliente.anonimo(url).get("/api/v1/torneios/" + torneio + "/rodadas").json();
+            if (r.size() >= rodada) return r.get(rodada - 1).get("partidas");
+            dormir();
+        }
+        return fail("a rodada " + rodada + " não saiu");
+    }
+
+    /** Quem está no assento 0 abandona, se a partida ainda corre. */
+    static void abandonar(String url, JsonNode mesa) {
+        String id = mesa.get("id").asString();
+        JsonNode p = Cliente.anonimo(url).get("/api/v1/partidas/" + id).json();
+        if (p.get("situacao").get("terminou").asBoolean()) return;
+        Cliente c = Cliente.jogadorComApelidoExato(url, p.get("assentos").get(0).get("apelido").asString());
+        Resposta r = c.post("/api/v1/partidas/" + id + "/abandono", null);
+        assertEquals(200, r.status(), r::toString);
+    }
+
+    static double soma(JsonNode escolas) {
+        double s = 0;
+        for (JsonNode e : escolas) s += e.get("pontos").asDouble();
+        return s;
     }
 
     /** Campeão, classificação ordenada e soma por escola batendo com a soma dos jogadores. */

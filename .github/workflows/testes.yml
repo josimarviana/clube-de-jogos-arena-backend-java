@@ -39,3 +39,5 @@ jobs:
       - run: pip install pytest
       - name: O adaptador do livro 3 converte cartas e jogadas como o contrato manda
         run: cd adapters/python && PYTHONPATH="$GITHUB_WORKSPACE/baralho/contracts" python -m pytest -q
+      - name: O relatório do torneio (cap. 32) faz a conta da taça
+        run: cd ferramentas && python -m pytest -q
