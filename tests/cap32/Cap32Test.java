@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 class Cap32Test {
 
     static final int LIMITE_DE_LANCES = 160;
-    static final List<String> ESCOLAS = List.of("Instituto Buriti Dourado", "Escola Vizinha", "Escola da Estrada", "Escola de Longe");
+    static final List<String> ESCOLAS = List.of("Instituto Buriti Dourado", "Escola Vizinha", "Escola Rio Bom", "Escola Sertão das Veredas");
 
     static Servidores.Ligado arena;
     static RelogioDeTeste relogio;

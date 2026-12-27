@@ -25,7 +25,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-ESCOLAS = ["Instituto Buriti Dourado", "Escola Vizinha", "Escola da Estrada", "Escola de Longe"]
+ESCOLAS = ["Instituto Buriti Dourado", "Escola Vizinha", "Escola Rio Bom", "Escola Sertão das Veredas"]
 PROVAS = [  # jogo, variante, formato, rodadas, robôs por escola, robôs sem escola
     ("damas", None, "suico", 6, 6, 0),
     ("xadrez", None, "eliminatorio", None, 2, 0),
