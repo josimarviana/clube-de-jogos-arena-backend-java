@@ -5,7 +5,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Um jogador falando com a Arena pela rede, como o jogo em C++, em Java ou em Python fará.
@@ -80,6 +82,12 @@ public final class Cliente {
 
     public String token() {
         return token;
+    }
+
+    /** O código do jogador: o sub do token que a Arena deu (cap. 18). */
+    public String codigo() {
+        byte[] dados = Base64.getUrlDecoder().decode(token.split("\\.")[1]);
+        return JsonMapper.shared().readTree(dados).get("sub").asString();
     }
 
     /** Troca o token (para testar token de outro jogador ou vencido). */

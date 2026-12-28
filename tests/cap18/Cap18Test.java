@@ -2,8 +2,10 @@ package cap18;
 
 import static apoio.Partidas.confereProblema;
 import static apoio.Partidas.jogar;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,10 +22,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,7 +52,7 @@ class Cap18Test {
         String[] partes = certa.texto("token").split("\\.");
         assertEquals(3, partes.length, "um JWT assinado tem três partes separadas por ponto");
         JsonNode dados = ler(partes[1]);
-        assertEquals(ana.apelido(), dados.get("sub").asString(), "o sub do token é o apelido");
+        assertDoesNotThrow(() -> UUID.fromString(dados.get("sub").asString()), "o sub do token é o código do jogador");
         Instant expira = Instant.parse(certa.texto("expiraEm"));
         assertTrue(expira.isAfter(Instant.now()), "o token já nasceu vencido: " + expira);
         assertEquals(dados.get("exp").asLong(), expira.getEpochSecond(), "expiraEm e o exp do token dizem a mesma hora");
@@ -121,6 +125,16 @@ class Cap18Test {
         assertEquals(403, r.statusCode(), "o token é do caio, e o X-Apelido diz ana: vale o token");
     }
 
+    @Test
+    void quemTrocaDeApelidoContinuaComOMesmoToken() {
+        Cliente ana = jogador("ana");
+        String novo = ana.apelido() + "_x";
+        String id = Partidas.damas(ana, jogador("beto"));
+        ARENA.ligado().bean(JdbcClient.class).sql("update jogador set apelido = :novo where apelido = :velho")
+                .param("novo", novo).param("velho", ana.apelido()).update();
+        jogar(ana, id, 1, "23-19");
+    }
+
     // ---- tokens que não valem
 
     @Test
@@ -129,7 +143,8 @@ class Cap18Test {
         Cliente caio = jogador("caio");
         String id = Partidas.damas(ana, jogador("beto"));
         String[] p = caio.token().split("\\.");
-        String daAna = emBase64(textoDe(p[1]).replace(caio.apelido(), ana.apelido()));
+        String daAna = emBase64(textoDe(p[1]).replace(caio.codigo(), ana.codigo()));
+        assertNotEquals(p[1], daAna, "a adulteração trocou alguma coisa");
         for (String t : List.of(
                 p[0] + "." + daAna + "." + p[2],                                        // trocou o dono e manteve a assinatura
                 p[0] + "." + p[1] + "." + (p[2].startsWith("AAA") ? "BBB" : "AAA") + p[2].substring(3),

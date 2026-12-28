@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Cap. 10: o ranking do mês, em SQL. Quem abandona perde (POST /partidas/{id}/abandono).
@@ -97,6 +98,20 @@ class Cap10Test {
             assertEquals(List.of(new Vencedor(dani.apelido(), 1)),
                     a.bean(RankingDoMes.class).vencedores("damas", YearMonth.now(BRASILIA)),
                     "a vitória está no banco, não na memória da Arena que desligou");
+        }
+    }
+
+    @Test
+    void oRankingSegueOJogadorEDeixaOComputadorDeFora() {
+        try (var a = Servidores.spring()) {                  // Arena própria: o ranking dos outros testes não muda
+            Cliente dani = Cliente.jogador(a.url(), "dani");
+            Cliente eva = Cliente.jogador(a.url(), "eva");
+            abandona(eva, Partidas.damas(dani, eva));        // dani vence
+            abandona(eva, Partidas.contraComputador(eva));   // o computador vence, mas não é jogador
+            a.bean(JdbcClient.class).sql("update jogador set apelido = 'daniela' where apelido = :velho")
+                    .param("velho", dani.apelido()).update();
+            assertEquals(List.of(new Vencedor("daniela", 1)),
+                    a.bean(RankingDoMes.class).vencedores("damas", YearMonth.now(BRASILIA)));
         }
     }
 

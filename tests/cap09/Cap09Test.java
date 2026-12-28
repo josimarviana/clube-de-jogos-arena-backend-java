@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Cap. 9: jogador, partida e lance ficam em tabelas. A partida sobrevive ao desligar a Arena. */
 class Cap09Test {
@@ -76,6 +77,30 @@ class Cap09Test {
             Resposta r = Cliente.deNovo(arena.url(), ana).get("/api/v1/partidas/" + id);
             assertEquals(200, r.status(), r::toString);
             assertEquals(0, r.json().get("numero").asInt());
+        }
+    }
+
+    @Test
+    void quemTrocaDeApelidoContinuaDonoDaPartida() {
+        String id;
+        Cliente beto;
+        String novo = "aninha_" + System.nanoTime() % 1_000_000;
+        try (var arena = Servidores.spring(banco())) {
+            Cliente ana = Cliente.jogador(arena.url(), "ana");
+            beto = Cliente.jogador(arena.url(), "beto");
+            id = Partidas.damas(ana, beto);
+            jogar(ana, id, 1, ABERTURA_COM_CAPTURA_DUPLA[0]);
+            jogar(beto, id, 2, ABERTURA_COM_CAPTURA_DUPLA[1]);
+            int linhas = arena.bean(JdbcClient.class).sql("update jogador set apelido = :novo where apelido = :velho")
+                    .param("novo", novo).param("velho", ana.apelido()).update();
+            assertEquals(1, linhas, "o apelido mora numa linha só");
+        }
+        try (var arena = Servidores.spring(banco())) {
+            Cliente ana = Cliente.jogadorComApelidoExato(arena.url(), novo);
+            var assentos = ana.get("/api/v1/partidas/" + id).json().get("assentos");
+            assertEquals(novo, assentos.get(0).get("apelido").asString(), "o assento guarda o código, e não o apelido");
+            assertEquals(beto.apelido(), assentos.get(1).get("apelido").asString());
+            jogar(ana, id, 3, ABERTURA_COM_CAPTURA_DUPLA[2]);
         }
     }
 

@@ -191,7 +191,7 @@ class Cap31Test {
         String[] id = new String[1];
         String log = logDe(() -> id[0] = Partidas.contraComputador(ana));
         String linha = linha(log, "/api/v1/partidas");
-        assertTrue(linha.contains("quem=" + ana.apelido()), "de quem é o pedido? " + linha);
+        assertTrue(linha.contains("quem=" + ana.codigo()), "de quem é o pedido? " + linha);
         assertTrue(linha.matches(".*\\b\\d+ms\\b.*"), "quanto demorou? " + linha);
     }
 
@@ -205,7 +205,7 @@ class Cap31Test {
         });
         assertTrue(linha(log, "/api/v1/partidas").contains(" 401 "), "o 401 da Segurança: " + linha(log, "/api/v1/partidas"));
         String proibido = linha(log, "/api/v1/torneios");
-        assertTrue(proibido.contains(" 403 ") && proibido.contains(ana.apelido()), "o 403, com o nome: " + proibido);
+        assertTrue(proibido.contains(" 403 ") && proibido.contains(ana.codigo()), "o 403, com o código de quem pediu: " + proibido);
     }
 
     @Test
